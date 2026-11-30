@@ -343,6 +343,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                 <div class="panel-head">
                     <h2 style="margin: 0;">Daftar Unit</h2>
                     <div>
+                        <button class="btn-sm" onclick="openQrModal()" style="cursor: pointer; border: none;">🖨️ Lihat
                         QR</button>
                         <button type="button" class="btn-sm solid" onclick="openTambahModal()"
                             style="cursor: pointer; border: none;">+ Tambah unit</button>
