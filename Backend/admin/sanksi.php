@@ -92,7 +92,6 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                 <th>Nama</th>
                 <th>Status Terlambat</th>
                 <th>Periode Suspen</th>
-                <th>Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -126,7 +125,6 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                         Selesai (<?= $format_mulai ?> – <?= $format_selesai ?>)
                       <?php endif; ?>
                     </td>
-                    <td><a class="btn-sm" href="#">Detail</a></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
