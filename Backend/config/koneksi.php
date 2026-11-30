@@ -15,6 +15,8 @@ $options = [
 
 try {
     $pdo = new PDO($dsn, $user, $pass, $options);
+    date_default_timezone_set('Asia/Jakarta');
+    $pdo->exec("SET TIME ZONE 'Asia/Jakarta'");
 } catch (\PDOException $e) {
     die("Koneksi database gagal: " . $e->getMessage());
 }
