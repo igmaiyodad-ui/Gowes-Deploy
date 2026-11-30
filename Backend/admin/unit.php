@@ -23,21 +23,21 @@ if (!function_exists('labelKondisi')) {
     }
 }
 
-// Token CSRF sederhana untuk form tambah unit
+// Token CSRF
 if (empty($_SESSION['csrf'])) {
     $_SESSION['csrf'] = bin2hex(random_bytes(16));
 }
 
-// Membuat kode sepeda berikutnya, contoh: GB-06
+// Kode berikutnya mengikuti format di database: 01, 02, ... 14 -> 15
 function kodeBerikutnya(PDO $pdo): string
 {
     $max = 0;
     foreach ($pdo->query("SELECT kode_qr FROM sepeda")->fetchAll(PDO::FETCH_COLUMN) as $k) {
-        if (preg_match('/^GB-(\d+)$/', $k, $m)) {
-            $max = max($max, (int) $m[1]);
+        if (ctype_digit((string) $k)) {
+            $max = max($max, (int) $k);
         }
     }
-    return 'GB-' . str_pad($max + 1, 2, '0', STR_PAD_LEFT);
+    return str_pad((string) ($max + 1), 2, '0', STR_PAD_LEFT);
 }
 
 // 3. PROSES TAMBAH UNIT (POST)
@@ -80,6 +80,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'tambah_
 
         header("Location: unit.php?added=" . urlencode($kode));
         exit;
+    } catch (PDOException $e) {
+        // 23505 = kode_qr bentrok (UNIQUE)
+        $msg = ($e->getCode() === '23505')
+            ? 'Kode unit bentrok, silakan coba lagi.'
+            : 'Gagal menyimpan unit.';
+        $_SESSION['flash'] = ['type' => 'error', 'msg' => $msg];
+        header("Location: unit.php");
+        exit;
     } catch (Exception $e) {
         $_SESSION['flash'] = ['type' => 'error', 'msg' => $e->getMessage()];
         header("Location: unit.php");
@@ -97,10 +105,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'ubah_un
         $id_sepeda = (int) ($_POST['id_sepeda'] ?? 0);
         $id_shelter = (int) ($_POST['id_shelter'] ?? 0);
 
-        $cur = $pdo->prepare("SELECT kode_qr, status_ketersediaan FROM sepeda WHERE id_sepeda = :id");
+        $cur = $pdo->prepare("SELECT kode_qr FROM sepeda WHERE id_sepeda = :id");
         $cur->execute([':id' => $id_sepeda]);
-        $sepedaLama = $cur->fetch();
-        if (!$sepedaLama) {
+        $kode = $cur->fetchColumn();
+        if ($kode === false) {
             throw new Exception("Unit tidak ditemukan.");
         }
 
@@ -110,20 +118,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'ubah_un
             throw new Exception("Shelter tidak valid.");
         }
 
-        if ($sepedaLama['status_ketersediaan'] === 'Dipinjam') {
-            $status = 'Dipinjam';
-        } else {
-            $status = $_POST['status'] ?? 'Tersedia';
-            if (!in_array($status, ['Tersedia', 'Perawatan'], true)) {
-                $status = 'Tersedia';
-            }
+        // Unit yang masih punya peminjaman aktif tidak boleh diubah
+        $aktif = $pdo->prepare("SELECT 1 FROM peminjaman WHERE id_sepeda = :id AND waktu_kembali IS NULL");
+        $aktif->execute([':id' => $id_sepeda]);
+        if ($aktif->fetchColumn()) {
+            throw new Exception("Unit $kode masih punya peminjaman aktif, tidak bisa diubah sampai dikembalikan.");
+        }
+
+        $status = $_POST['status'] ?? 'Tersedia';
+        if (!in_array($status, ['Tersedia', 'Perawatan'], true)) {
+            $status = 'Tersedia';
         }
 
         $upd = $pdo->prepare("UPDATE sepeda SET id_shelter = :shelter, status_ketersediaan = :status
                               WHERE id_sepeda = :id");
         $upd->execute([':shelter' => $id_shelter, ':status' => $status, ':id' => $id_sepeda]);
 
-        $_SESSION['flash'] = ['type' => 'success', 'msg' => 'Unit ' . $sepedaLama['kode_qr'] . ' berhasil diperbarui.'];
+        $_SESSION['flash'] = ['type' => 'success', 'msg' => "Unit $kode berhasil diperbarui."];
     } catch (Exception $e) {
         $_SESSION['flash'] = ['type' => 'error', 'msg' => $e->getMessage()];
     }
@@ -136,8 +147,16 @@ unset($_SESSION['flash']);
 $added = $_GET['added'] ?? '';
 
 // 4. Ambil Data Unit
+// status_tampil dihitung dari peminjaman aktif, jadi tidak bergantung pada kolom yang bisa nyangkut
 try {
-    $sql = "SELECT s.*, sh.nama_shelter, sh.lokasi,
+    $sql = "SELECT s.id_sepeda, s.id_shelter, s.kode_qr, sh.nama_shelter, sh.lokasi,
+                   CASE
+                       WHEN EXISTS (SELECT 1 FROM peminjaman p
+                                    WHERE p.id_sepeda = s.id_sepeda AND p.waktu_kembali IS NULL)
+                           THEN 'Dipinjam'
+                       WHEN s.status_ketersediaan = 'Dipinjam' THEN 'Tersedia'
+                       ELSE s.status_ketersediaan
+                   END AS status_tampil,
                    lt.nilai_ban, lt.nilai_rem, lt.nilai_rantai, lt.nilai_rangka_bodi
             FROM sepeda s
             JOIN shelter sh ON s.id_shelter = sh.id_shelter
@@ -149,7 +168,7 @@ try {
                 ORDER BY lk.tgl_lapor DESC, lk.id_laporankondisi DESC
                 LIMIT 1
             ) lt ON true
-            ORDER BY s.kode_qr ASC";
+            ORDER BY s.id_sepeda ASC";
     $units = $pdo->query($sql)->fetchAll();
     $shelters = $pdo->query("SELECT id_shelter, nama_shelter, lokasi FROM shelter ORDER BY id_shelter")->fetchAll();
     $kodeBaru = kodeBerikutnya($pdo);
@@ -157,8 +176,11 @@ try {
     die("Error mengambil data unit: " . $e->getMessage());
 }
 
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-$baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . dirname(dirname($_SERVER['SCRIPT_NAME']));
+// URL dasar untuk QR (aman di balik proxy Railway)
+$https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+$scheme = $https ? 'https' : 'http';
+$baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SERVER['SCRIPT_NAME'])), '/\\');
 ?>
 
 <!doctype html>
@@ -321,8 +343,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . dirname(dirname($_SERVER['S
                 <div class="panel-head">
                     <h2 style="margin: 0;">Daftar Unit</h2>
                     <div>
-                        <button class="btn-sm" onclick="openQrModal()" style="cursor: pointer; border: none;">🖨️ Lihat
-                            QR</button>
+                        QR</button>
                         <button type="button" class="btn-sm solid" onclick="openTambahModal()"
                             style="cursor: pointer; border: none;">+ Tambah unit</button>
                     </div>
@@ -344,7 +365,8 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . dirname(dirname($_SERVER['S
                             <?php if (count($units) > 0): ?>
                                 <?php foreach ($units as $row): ?>
                                     <?php
-                                    $status_class = ($row['status_ketersediaan'] === 'Dipinjam') ? 'chip-info' : (($row['status_ketersediaan'] === 'Perawatan') ? 'chip-warn' : 'chip-ok');
+                                    $status_now = $row['status_tampil'];
+                                    $status_class = ($status_now === 'Dipinjam') ? 'chip-info' : (($status_now === 'Perawatan') ? 'chip-warn' : 'chip-ok');
 
                                     if ($row['nilai_ban'] !== null) {
                                         [$kondisi_text, $kondisi_class] = labelKondisi(
@@ -361,16 +383,14 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . dirname(dirname($_SERVER['S
                                     <tr class="<?= $row['kode_qr'] === $added ? 'row-new' : '' ?>">
                                         <td><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
                                         <td><?= htmlspecialchars($row['nama_shelter']) ?></td>
-                                        <td><span
-                                                class="chip <?= $status_class ?>"><?= htmlspecialchars($row['status_ketersediaan']) ?></span>
-                                        </td>
+                                        <td><span class="chip <?= $status_class ?>"><?= htmlspecialchars($status_now) ?></span></td>
                                         <td><span class="chip <?= $kondisi_class ?>"><?= $kondisi_text ?></span></td>
                                         <td>
                                             <button type="button" class="btn-sm" style="cursor: pointer; border: none;"
                                                 onclick="openUbahModal(this)" data-id="<?= (int) $row['id_sepeda'] ?>"
                                                 data-kode="<?= htmlspecialchars($row['kode_qr']) ?>"
                                                 data-shelter="<?= (int) $row['id_shelter'] ?>"
-                                                data-status="<?= htmlspecialchars($row['status_ketersediaan']) ?>">Ubah</button>
+                                                data-status="<?= htmlspecialchars($status_now) ?>">Ubah</button>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -489,7 +509,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . dirname(dirname($_SERVER['S
 
             <div class="qr-grid">
                 <?php foreach ($units as $row):
-                    $qrData = $baseUrl . '/user/hasil_scan.php?qr=' . urlencode($row['kode_qr']);
+                    $qrData = $baseUrl . '/mahasiswa/hasil_scan.php?qr=' . urlencode($row['kode_qr']);
                     ?>
                     <div class="qr-card <?= $row['kode_qr'] === $added ? 'qr-card-new' : '' ?>">
                         <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=<?= urlencode($qrData) ?>"
