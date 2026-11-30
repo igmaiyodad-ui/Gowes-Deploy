@@ -1,15 +1,62 @@
 <?php
 session_start();
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'petugas') {
-    header("Location: ../auth/login.php"); 
+    header("Location: ../auth/login.php");
     exit;
 }
 require_once '../config/koneksi.php';
 
-$sql = "SELECT s.*, sh.nama_shelter,
-        (SELECT keterangan FROM laporan_kondisi lk JOIN peminjaman p ON lk.id_peminjaman = p.id_peminjaman WHERE p.id_sepeda = s.id_sepeda ORDER BY lk.tgl_lapor DESC LIMIT 1) as kondisi_terakhir
-        FROM sepeda s JOIN shelter sh ON s.id_shelter = sh.id_shelter ORDER BY s.kode_qr ASC";
-$units = $pdo->query($sql)->fetchAll();
+$id_shelter_petugas = isset($_SESSION['id_shelter']) ? (int) $_SESSION['id_shelter'] : 0;
+if ($id_shelter_petugas === 0) {
+    echo "<script>alert('Akun petugas Anda belum ditugaskan ke shelter manapun.'); window.location='../auth/login.php?logout=true';</script>";
+    exit;
+}
+
+// Logika kondisi (sama dengan admin & laporan.php)
+if (!function_exists('labelKondisi')) {
+    function labelKondisi($ban, $rem, $rantai, $rangka): array
+    {
+        $rata = ($ban + $rem + $rantai + $rangka) / 4;
+        if ($rata >= 4)
+            return ['Baik', 'chip-ok'];
+        if ($rata >= 2.5)
+            return ['Perlu perawatan', 'chip-warn'];
+        return ['Rusak', 'chip-bad'];
+    }
+}
+
+try {
+    $st = $pdo->prepare("SELECT nama_shelter FROM shelter WHERE id_shelter = :id");
+    $st->execute([':id' => $id_shelter_petugas]);
+    $nama_shelter = $st->fetchColumn() ?: '';
+
+    $sql = "SELECT s.id_sepeda, s.kode_qr, sh.nama_shelter,
+                   CASE
+                       WHEN EXISTS (SELECT 1 FROM peminjaman p
+                                    WHERE p.id_sepeda = s.id_sepeda AND p.waktu_kembali IS NULL)
+                           THEN 'Dipinjam'
+                       WHEN s.status_ketersediaan = 'Dipinjam' THEN 'Tersedia'
+                       ELSE s.status_ketersediaan
+                   END AS status_tampil,
+                   lt.nilai_ban, lt.nilai_rem, lt.nilai_rantai, lt.nilai_rangka_bodi
+            FROM sepeda s
+            JOIN shelter sh ON s.id_shelter = sh.id_shelter
+            LEFT JOIN LATERAL (
+                SELECT lk.nilai_ban, lk.nilai_rem, lk.nilai_rantai, lk.nilai_rangka_bodi
+                FROM laporan_kondisi lk
+                JOIN peminjaman p ON lk.id_peminjaman = p.id_peminjaman
+                WHERE p.id_sepeda = s.id_sepeda
+                ORDER BY lk.tgl_lapor DESC, lk.id_laporankondisi DESC
+                LIMIT 1
+            ) lt ON true
+            WHERE s.id_shelter = :shelter
+            ORDER BY s.id_sepeda ASC";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([':shelter' => $id_shelter_petugas]);
+    $units = $stmt->fetchAll();
+} catch (PDOException $e) {
+    die("Error mengambil data unit: " . $e->getMessage());
+}
 ?>
 <!doctype html>
 <html lang="id">
@@ -26,6 +73,8 @@ $units = $pdo->query($sql)->fetchAll();
       .topbar-a { flex-direction: column; align-items: flex-start; gap: 10px; }
       .topbar-a h1 { font-size: 22px; line-height: 1.25; }
       .panel { padding: 16px; margin-top: 16px; }
+      .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .tbl { min-width: 560px; }
     }
   </style>
 </head>
@@ -52,8 +101,8 @@ $units = $pdo->query($sql)->fetchAll();
 
     <main class="main">
       <header class="topbar-a">
-        <div><h1>Unit Go-bike</h1><p>Kelola data unit dan status ketersediaan</p></div>
-        <span class="pill">Petugas - Satpam</span>
+        <div><h1>Unit Go-bike</h1><p>Pantau ketersediaan dan kondisi unit di shelter Anda</p></div>
+        <span class="pill">Petugas - <?= htmlspecialchars($nama_shelter) ?></span>
       </header>
       <section class="panel">
         <div class="panel-head"><h2>Daftar Unit</h2></div>
@@ -63,18 +112,28 @@ $units = $pdo->query($sql)->fetchAll();
             <tbody>
               <?php if (count($units) > 0): ?>
                 <?php foreach ($units as $row): ?>
-                  <?php 
-                    $status_class = ($row['status_ketersediaan'] === 'Dipinjam') ? 'chip-info' : (($row['status_ketersediaan'] === 'Perawatan') ? 'chip-warn' : 'chip-ok');
+                  <?php
+                    $status_now = $row['status_tampil'];
+                    $status_class = ($status_now === 'Dipinjam') ? 'chip-info' : (($status_now === 'Perawatan') ? 'chip-warn' : 'chip-ok');
+
+                    if ($row['nilai_ban'] !== null) {
+                        [$kondisi_text, $kondisi_class] = labelKondisi(
+                            $row['nilai_ban'], $row['nilai_rem'], $row['nilai_rantai'], $row['nilai_rangka_bodi']
+                        );
+                    } else {
+                        $kondisi_text = 'Baik';
+                        $kondisi_class = 'chip-ok';
+                    }
                   ?>
                   <tr>
                     <td><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
                     <td><?= htmlspecialchars($row['nama_shelter']) ?></td>
-                    <td><span class="chip <?= $status_class ?>"><?= htmlspecialchars($row['status_ketersediaan']) ?></span></td>
-                    <td><?= !empty($row['kondisi_terakhir']) ? htmlspecialchars($row['kondisi_terakhir']) : 'Baik' ?></td>
+                    <td><span class="chip <?= $status_class ?>"><?= htmlspecialchars($status_now) ?></span></td>
+                    <td><span class="chip <?= $kondisi_class ?>"><?= $kondisi_text ?></span></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
-                <tr><td colspan="4" style="text-align:center; padding: 24px; color: var(--muted);">Belum ada data unit sepeda.</td></tr>
+                <tr><td colspan="4" style="text-align:center; padding: 24px; color: var(--muted);">Belum ada unit di shelter ini.</td></tr>
               <?php endif; ?>
             </tbody>
           </table>
@@ -94,4 +153,4 @@ $units = $pdo->query($sql)->fetchAll();
   <script src="../assets/js/logout-modal.js"></script>
   <script src="../assets/js/loader.js"></script>
 </body>
-</html>
+</html> 
