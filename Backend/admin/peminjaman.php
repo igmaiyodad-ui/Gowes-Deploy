@@ -24,6 +24,10 @@ $sql = "SELECT p.*, pm.no_identitas, s.kode_qr FROM peminjaman p
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $peminjaman = $stmt->fetchAll();
+
+$pdo->prepare("UPDATE peminjaman SET status_peminjaman = 'Selesai', waktu_kembali = :now
+               WHERE status_peminjaman = 'Menunggu' AND waktu_mulai < :batas")
+    ->execute(['now' => date('Y-m-d H:i:s'), 'batas' => date('Y-m-d H:i:s', time() - 900)]);
 ?>
 <!doctype html>
 <html lang="id">
