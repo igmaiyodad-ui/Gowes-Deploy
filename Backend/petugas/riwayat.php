@@ -10,11 +10,24 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'petugas') {
 // 2. Koneksi Database
 require_once '../config/koneksi.php';
 
-// 3. Logika Filter Pencarian & Tanggal
+// 3. Shelter petugas
+$id_shelter_petugas = isset($_SESSION['id_shelter']) ? (int) $_SESSION['id_shelter'] : 0;
+if ($id_shelter_petugas === 0) {
+  echo "<script>alert('Akun petugas Anda belum ditugaskan ke shelter manapun.'); window.location='../auth/login.php?logout=true';</script>";
+  exit;
+}
+
+$st = $pdo->prepare("SELECT nama_shelter FROM shelter WHERE id_shelter = :id");
+$st->execute(['id' => $id_shelter_petugas]);
+$nama_shelter_petugas = $st->fetchColumn() ?: '';
+
+// 4. Logika Filter Pencarian & Tanggal
 $search = isset($_GET['cari']) ? trim($_GET['cari']) : '';
 $tgl_filter = isset($_GET['tanggal']) ? trim($_GET['tanggal']) : '';
-$where_clauses = [];
-$params = [];
+
+// Filter shelter SELALU aktif
+$where_clauses = ["p.id_shelter = :id_shelter"];
+$params = ['id_shelter' => $id_shelter_petugas];
 
 if (!empty($search)) {
   $where_clauses[] = "(pm.no_identitas ILIKE :search OR s.kode_qr ILIKE :search)";
@@ -25,15 +38,15 @@ if (!empty($tgl_filter)) {
   $params['tanggal'] = $tgl_filter;
 }
 
-$where_sql = count($where_clauses) > 0 ? "WHERE " . implode(" AND ", $where_clauses) : "";
+$where_sql = "WHERE " . implode(" AND ", $where_clauses);
 
-// 4. Ambil Data Riwayat
+// 5. Ambil Data Riwayat
 try {
-  $sql = "SELECT p.*, pm.no_identitas, s.kode_qr 
-            FROM peminjaman p 
-            JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam 
-            JOIN sepeda s ON p.id_sepeda = s.id_sepeda 
-            $where_sql 
+  $sql = "SELECT p.*, pm.no_identitas, s.kode_qr
+            FROM peminjaman p
+            JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
+            JOIN sepeda s ON p.id_sepeda = s.id_sepeda
+            $where_sql
             ORDER BY p.waktu_mulai DESC";
   $stmt = $pdo->prepare($sql);
   $stmt->execute($params);
@@ -265,31 +278,37 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                   $tgl = date('d', $ts_mulai) . ' ' . $bulan_indo[(int) date('m', $ts_mulai)] . ' ' . date('Y', $ts_mulai);
                   $jam_mulai = date('H.i', $ts_mulai);
 
-                  $jam_kembali = "Belum kembali";
-                  if ($row['waktu_kembali']) {
-                    $jam_kembali = date('H.i', strtotime($row['waktu_kembali'])) . ' WIB';
-                  }
+                  $selesai = !empty($row['waktu_kembali']);
+                  $jam_kembali = $selesai
+                    ? date('H.i', strtotime($row['waktu_kembali'])) . ' WIB'
+                    : 'Belum kembali';
 
-                  $status = $row['status_keterlambatan'];
-                  $chip_class = 'chip-ok';
-
-                  if ($status === 'Terlambat') {
-                    $chip_class = 'chip-bad';
-                  } else if ($status === 'Mendekati Batas' || $row['waktu_kembali'] === null) {
-                    $sisa = strtotime($row['batas_kembali']) - time();
-                    if ($sisa < 1800 && $sisa > 0) {
-                      $status = 'Mendekati batas';
-                      $chip_class = 'chip-warn';
-                    } else if ($sisa <= 0) {
+                  if ($selesai) {
+                    // Sudah dikembalikan: pakai hasil yang tersimpan di database
+                    if ($row['status_keterlambatan'] === 'Terlambat') {
                       $status = 'Terlambat';
                       $chip_class = 'chip-bad';
                     } else {
                       $status = 'Tepat waktu';
                       $chip_class = 'chip-ok';
                     }
+                  } elseif (($row['status_peminjaman'] ?? '') === 'Menunggu') {
+                    // Belum diserahkan satpam, belum dihitung
+                    $status = 'Menunggu';
+                    $chip_class = 'chip-info';
                   } else {
-                    $status = 'Tepat waktu';
-                    $chip_class = 'chip-ok';
+                    // Sedang berjalan: hitung dari sisa waktu
+                    $sisa = strtotime($row['batas_kembali']) - time();
+                    if ($sisa <= 0) {
+                      $status = 'Terlambat';
+                      $chip_class = 'chip-bad';
+                    } elseif ($sisa < 1800) {
+                      $status = 'Mendekati batas';
+                      $chip_class = 'chip-warn';
+                    } else {
+                      $status = 'Dipinjam';
+                      $chip_class = 'chip-info';
+                    }
                   }
                   ?>
                   <tr>
@@ -297,15 +316,16 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                     <td><?= $jam_mulai ?></td>
                     <td><?= htmlspecialchars($row['no_identitas']) ?></td>
                     <td><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td><?= htmlspecialchars($row['durasi_pinjam']) ?> jam</td>
+                    <td><?= (int) $row['durasi_pinjam'] ?> jam</td>
                     <td><?= $jam_kembali ?></td>
                     <td><span class="chip <?= $chip_class ?>"><?= $status ?></span></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="7" style="text-align:center; color: var(--muted); padding: 30px;">Tidak ada riwayat
-                    peminjaman yang sesuai.</td>
+                  <td colspan="7" style="text-align:center; color: var(--muted); padding: 30px;">
+                    Tidak ada riwayat peminjaman yang sesuai.
+                  </td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -350,7 +370,7 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
     function bukaKalender(el) {
       const input = el.querySelector('input[type="date"]');
       if (input && typeof input.showPicker === 'function') {
-        try { input.showPicker(); } catch (e) { input.focus(); }
+        try {input.showPicker();} catch (e) {input.focus();}
       }
     }
   </script>
