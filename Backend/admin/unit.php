@@ -524,7 +524,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
             <div class="modal-actions" style="margin-top: 25px;">
                 <button type="button" class="btn-cancel btn-close-modal" onclick="closeQrModal()">Tutup</button>
                 <button type="button" class="btn-confirm btn-print" onclick="printQrCodes()"
-                    style="background: var(--primary);">🖨️ Cetak QR</button>
+                    style="background: var(--primary);">Cetak QR</button>
             </div>
         </div>
     </div>
