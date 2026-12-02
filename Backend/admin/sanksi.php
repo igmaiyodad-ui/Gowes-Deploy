@@ -64,6 +64,7 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
         <a href="sanksi.php" class="on">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
+        <a href="data_peminjaman.php">Data Peminjam</a>
       </nav>
       
       <!-- Logout Memanggil Modal -->
