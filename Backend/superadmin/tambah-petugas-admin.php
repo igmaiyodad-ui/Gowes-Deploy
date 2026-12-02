@@ -16,42 +16,108 @@ $id_superadmin = isset($_SESSION['id_superadmin']) ? $_SESSION['id_superadmin'] 
 $pesan = '';
 
 // ==========================================
-// 2. PROSES TAMBAH DATA (POST)
+// 2. PROSES TAMBAH, EDIT, & HAPUS DATA (POST)
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     try {
+        // --- TAMBAH DATA ---
         if ($action === 'add_petugas') {
-            $id_shelter = $_POST['shelter'];
-            $username   = trim($_POST['nim']);
-            $password   = password_hash($_POST['password'], PASSWORD_DEFAULT);
-
             $sql = "INSERT INTO petugas (id_superadmin, id_shelter, username, password) VALUES (:id_super, :id_shelter, :username, :password)";
             $stmt = $pdo->prepare($sql);
             $stmt->execute([
                 ':id_super' => $id_superadmin,
-                ':id_shelter' => $id_shelter,
-                ':username' => $username,
-                ':password' => $password
+                ':id_shelter' => $_POST['shelter'],
+                ':username' => trim($_POST['nim']),
+                ':password' => password_hash($_POST['password'], PASSWORD_DEFAULT)
             ]);
             $pesan = "<div class='alert-success'>Petugas berhasil ditambahkan!</div>";
             
         } elseif ($action === 'add_admin') {
-            $username   = trim($_POST['nim']);
-            $password   = password_hash($_POST['password'], PASSWORD_DEFAULT);
-
             $sql = "INSERT INTO admin (id_superadmin, username, password) VALUES (:id_super, :username, :password)";
             $stmt = $pdo->prepare($sql);
             $stmt->execute([
                 ':id_super' => $id_superadmin,
-                ':username' => $username,
-                ':password' => $password
+                ':username' => trim($_POST['nim']),
+                ':password' => password_hash($_POST['password'], PASSWORD_DEFAULT)
             ]);
             $pesan = "<div class='alert-success'>Admin berhasil ditambahkan!</div>";
+
+        } elseif ($action === 'add_peminjam') {
+            $sql = "INSERT INTO peminjam (no_identitas, nama, no_telp, jurusan, password) VALUES (:no_identitas, :nama, :no_telp, :jurusan, :password)";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([
+                ':no_identitas' => trim($_POST['no_identitas']),
+                ':nama' => trim($_POST['nama']),
+                ':no_telp' => trim($_POST['no_telp']),
+                ':jurusan' => trim($_POST['jurusan']),
+                ':password' => password_hash($_POST['password'], PASSWORD_DEFAULT)
+            ]);
+            $pesan = "<div class='alert-success'>Peminjam berhasil ditambahkan!</div>";
         }
+
+        // --- EDIT DATA ---
+        elseif ($action === 'edit_petugas') {
+            $id_petugas = $_POST['id_petugas'];
+            if (!empty($_POST['password'])) {
+                $sql = "UPDATE petugas SET id_shelter = :shelter, username = :username, password = :password WHERE id_petugas = :id";
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute([':shelter' => $_POST['shelter'], ':username' => trim($_POST['nim']), ':password' => password_hash($_POST['password'], PASSWORD_DEFAULT), ':id' => $id_petugas]);
+            } else {
+                $sql = "UPDATE petugas SET id_shelter = :shelter, username = :username WHERE id_petugas = :id";
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute([':shelter' => $_POST['shelter'], ':username' => trim($_POST['nim']), ':id' => $id_petugas]);
+            }
+            $pesan = "<div class='alert-success'>Data Petugas berhasil diperbarui!</div>";
+
+        } elseif ($action === 'edit_admin') {
+            $id_admin = $_POST['id_admin'];
+            if (!empty($_POST['password'])) {
+                $sql = "UPDATE admin SET username = :username, password = :password WHERE id_admin = :id";
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute([':username' => trim($_POST['nim']), ':password' => password_hash($_POST['password'], PASSWORD_DEFAULT), ':id' => $id_admin]);
+            } else {
+                $sql = "UPDATE admin SET username = :username WHERE id_admin = :id";
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute([':username' => trim($_POST['nim']), ':id' => $id_admin]);
+            }
+            $pesan = "<div class='alert-success'>Data Admin berhasil diperbarui!</div>";
+
+        } elseif ($action === 'edit_peminjam') {
+            $id_peminjam = $_POST['id_peminjam'];
+            if (!empty($_POST['password'])) {
+                $sql = "UPDATE peminjam SET no_identitas = :no_id, nama = :nama, no_telp = :telp, jurusan = :jurusan, password = :password WHERE id_peminjam = :id";
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute([':no_id' => trim($_POST['no_identitas']), ':nama' => trim($_POST['nama']), ':telp' => trim($_POST['no_telp']), ':jurusan' => $_POST['jurusan'], ':password' => password_hash($_POST['password'], PASSWORD_DEFAULT), ':id' => $id_peminjam]);
+            } else {
+                $sql = "UPDATE peminjam SET no_identitas = :no_id, nama = :nama, no_telp = :telp, jurusan = :jurusan WHERE id_peminjam = :id";
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute([':no_id' => trim($_POST['no_identitas']), ':nama' => trim($_POST['nama']), ':telp' => trim($_POST['no_telp']), ':jurusan' => $_POST['jurusan'], ':id' => $id_peminjam]);
+            }
+            $pesan = "<div class='alert-success'>Data Peminjam berhasil diperbarui!</div>";
+        }
+
+        // --- HAPUS DATA ---
+        elseif ($action === 'delete_petugas') {
+            $stmt = $pdo->prepare("DELETE FROM petugas WHERE id_petugas = :id");
+            $stmt->execute([':id' => $_POST['id']]);
+            $pesan = "<div class='alert-success'>Petugas berhasil dihapus!</div>";
+
+        } elseif ($action === 'delete_admin') {
+            $stmt = $pdo->prepare("DELETE FROM admin WHERE id_admin = :id");
+            $stmt->execute([':id' => $_POST['id']]);
+            $pesan = "<div class='alert-success'>Admin berhasil dihapus!</div>";
+
+        } elseif ($action === 'delete_peminjam') {
+            $stmt = $pdo->prepare("DELETE FROM peminjam WHERE id_peminjam = :id");
+            $stmt->execute([':id' => $_POST['id']]);
+            $pesan = "<div class='alert-success'>Peminjam berhasil dihapus!</div>";
+        }
+
     } catch (PDOException $e) {
-        $pesan = "<div class='alert-error'>Gagal menambahkan data: " . htmlspecialchars($e->getMessage()) . "</div>";
+        // Tangkap error jika data tidak bisa dihapus karena terikat Foreign Key (misal: petugas sudah menangani peminjaman)
+        $pesan = "<div class='alert-error'>Gagal memproses data: " . htmlspecialchars($e->getMessage()) . "</div>";
     }
 }
 
@@ -61,13 +127,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 try {
     $shelters = $pdo->query("SELECT id_shelter, nama_shelter, lokasi FROM shelter ORDER BY nama_shelter ASC")->fetchAll();
     
-    $sql_petugas = "SELECT p.username, s.nama_shelter 
+    // Tambahkan ID di query agar bisa digunakan untuk Edit & Hapus
+    $sql_petugas = "SELECT p.id_petugas, p.id_shelter, p.username, s.nama_shelter 
                     FROM petugas p 
                     JOIN shelter s ON p.id_shelter = s.id_shelter 
                     ORDER BY s.nama_shelter ASC";
     $petugas_list = $pdo->query($sql_petugas)->fetchAll();
 
-    $admin_list = $pdo->query("SELECT username FROM admin ORDER BY username ASC")->fetchAll();
+    $admin_list = $pdo->query("SELECT id_admin, username FROM admin ORDER BY username ASC")->fetchAll();
+    
+    $peminjam_list = $pdo->query("SELECT id_peminjam, no_identitas, nama, no_telp, jurusan FROM peminjam ORDER BY nama ASC")->fetchAll();
 
 } catch (PDOException $e) {
     die("Error Database: " . $e->getMessage());
@@ -80,7 +149,7 @@ try {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tambah Petugas/Admin · GOWES</title>
+  <title>Manajemen Pengguna · GOWES</title>
   <link rel="icon" href="../img/logo.png">
   
   <link rel="stylesheet" href="../assets/css/fonts.css">
@@ -183,17 +252,42 @@ try {
           color: #94a3b8;
       }
 
+      /* ========================================= */
+      /* FITUR SCROLL PADA TABEL                   */
+      /* ========================================= */
       .table-wrap {
           padding: 0 24px 24px 24px;
+          max-height: 350px; 
+          overflow-y: auto;  
+          overflow-x: auto;  
       }
+
+      .table-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
+      .table-wrap::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+      .table-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+      .table-wrap::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+      .tbl {
+          width: 100%;
+          border-collapse: separate; 
+          border-spacing: 0;
+      }
+      
       .tbl th {
           color: #64748b;
           font-size: 13px;
           font-weight: 500;
           padding: 16px 12px;
-          border-bottom: 1px solid #e2e8f0;
           text-align: left;
+          
+          position: sticky;
+          top: 0;
+          background-color: #ffffff;
+          z-index: 10;
+          border-bottom: 1px solid #e2e8f0;
+          box-shadow: 0 1px 0 #e2e8f0; 
       }
+      
       .tbl td {
           padding: 18px 12px;
           font-size: 14px;
@@ -217,6 +311,42 @@ try {
           letter-spacing: 0.3px;
       }
 
+      /* ========================================= */
+      /* TOMBOL AKSI (EDIT & HAPUS)                */
+      /* ========================================= */
+      .action-group {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+      }
+      .btn-action-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border-radius: 8px;
+          border: none;
+          cursor: pointer;
+          transition: 0.2s;
+      }
+      .btn-action-icon svg { width: 16px; height: 16px; }
+      
+      .btn-edit {
+          background: #fef3c7;
+          color: #b45309;
+      }
+      .btn-edit:hover { background: #fde68a; color: #92400e; }
+      
+      .btn-delete {
+          background: #fee2e2;
+          color: #b91c1c;
+      }
+      .btn-delete:hover { background: #fecaca; color: #991b1b; }
+
+      /* ========================================= */
+      /* MODAL STYLING                             */
+      /* ========================================= */
       .custom-overlay {
           display: none;
           position: fixed;
@@ -304,6 +434,19 @@ try {
           transition: background 0.2s;
       }
       .btn-submit:hover { background: #4338ca; }
+      
+      /* Tombol Khusus Hapus di Modal */
+      .btn-danger {
+          background: #dc2626;
+          color: #fff;
+          border: none;
+          padding: 10px 20px;
+          border-radius: 10px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: background 0.2s;
+      }
+      .btn-danger:hover { background: #b91c1c; }
   </style>
 </head>
 
@@ -335,7 +478,7 @@ try {
         <a href="sanksi.php">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
-        <a href="tambah-petugas-admin.php" class="on">Tambah Petugas/Admin</a>
+        <a href="tambah-petugas-admin.php" class="on">Manajemen Pengguna</a>
       </nav>
 
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
@@ -345,8 +488,8 @@ try {
     <main class="main">
       <header class="topbar-a">
         <div>
-          <h1>Tambah Petugas/Admin</h1>
-          <p>Data Petugas/Admin Go-bike</p>
+          <h1>Manajemen Pengguna</h1>
+          <p>Data Petugas, Admin, dan Peminjam Go-bike</p>
         </div>
         <span class="pill">SuperAdmin</span>
       </header>
@@ -375,6 +518,7 @@ try {
                 <th>Shelter</th>
                 <th>Nomor Identitas</th>
                 <th>Status</th>
+                <th style="text-align: right;">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -384,10 +528,25 @@ try {
                         <td><?= htmlspecialchars($ptg['nama_shelter']) ?></td>
                         <td><?= htmlspecialchars($ptg['username']) ?></td>
                         <td><span class="badge-aktif">Aktif</span></td>
+                        <td>
+                            <div class="action-group" style="justify-content: flex-end;">
+                                <button class="btn-action-icon btn-edit" title="Edit Data" 
+                                    onclick="openEditModal(this, 'modal-edit-petugas')"
+                                    data-id_petugas="<?= $ptg['id_petugas'] ?>"
+                                    data-shelter="<?= $ptg['id_shelter'] ?>"
+                                    data-nim="<?= htmlspecialchars($ptg['username']) ?>">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                                </button>
+                                <button class="btn-action-icon btn-delete" title="Hapus Data"
+                                    onclick="openDeleteModal('delete_petugas', <?= $ptg['id_petugas'] ?>, 'Petugas (<?= htmlspecialchars($ptg['username']) ?>)')">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                                </button>
+                            </div>
+                        </td>
                       </tr>
                   <?php endforeach; ?>
               <?php else: ?>
-                  <tr><td colspan="3" style="text-align:center; color: #94a3b8;">Belum ada data petugas.</td></tr>
+                  <tr><td colspan="4" style="text-align:center; color: #94a3b8;">Belum ada data petugas.</td></tr>
               <?php endif; ?>
             </tbody>
           </table>
@@ -416,6 +575,7 @@ try {
                 <th>Shelter</th>
                 <th>Nomor Identitas</th>
                 <th>Status</th>
+                <th style="text-align: right;">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -425,26 +585,105 @@ try {
                         <td style="color: #94a3b8;">-</td>
                         <td><?= htmlspecialchars($adm['username']) ?></td>
                         <td><span class="badge-aktif">Aktif</span></td>
+                        <td>
+                            <div class="action-group" style="justify-content: flex-end;">
+                                <button class="btn-action-icon btn-edit" title="Edit Data" 
+                                    onclick="openEditModal(this, 'modal-edit-admin')"
+                                    data-id_admin="<?= $adm['id_admin'] ?>"
+                                    data-nim="<?= htmlspecialchars($adm['username']) ?>">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                                </button>
+                                <button class="btn-action-icon btn-delete" title="Hapus Data"
+                                    onclick="openDeleteModal('delete_admin', <?= $adm['id_admin'] ?>, 'Admin (<?= htmlspecialchars($adm['username']) ?>)')">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                                </button>
+                            </div>
+                        </td>
                       </tr>
                   <?php endforeach; ?>
               <?php else: ?>
-                  <tr><td colspan="3" style="text-align:center; color: #94a3b8;">Belum ada data admin.</td></tr>
+                  <tr><td colspan="4" style="text-align:center; color: #94a3b8;">Belum ada data admin.</td></tr>
               <?php endif; ?>
             </tbody>
           </table>
         </div>
       </section>
+
+      <!-- ===== TABEL PEMINJAM ===== -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Data Peminjam Go-bike</h2>
+          <div class="toolbar">
+            <button type="button" class="btn-aesthetic" onclick="openCustomModal('modal-peminjam')">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+                Add
+            </button>
+            <form class="search-form" onsubmit="return false;">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="9" r="5.4"/><path d="m13.2 13.2 3.6 3.6"/></svg>
+                <input type="search" placeholder="Search">
+            </form>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>Nomor Identitas</th>
+                <th>No. Telp</th>
+                <th>Jurusan</th>
+                <th>Status</th>
+                <th style="text-align: right;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php if(count($peminjam_list) > 0): ?>
+                  <?php foreach($peminjam_list as $pmj): ?>
+                      <tr>
+                        <td><?= htmlspecialchars($pmj['nama']) ?></td>
+                        <td><?= htmlspecialchars($pmj['no_identitas']) ?></td>
+                        <td><?= htmlspecialchars($pmj['no_telp']) ?></td>
+                        <td><?= htmlspecialchars($pmj['jurusan']) ?></td>
+                        <td><span class="badge-aktif">Aktif</span></td>
+                        <td>
+                            <div class="action-group" style="justify-content: flex-end;">
+                                <button class="btn-action-icon btn-edit" title="Edit Data" 
+                                    onclick="openEditModal(this, 'modal-edit-peminjam')"
+                                    data-id_peminjam="<?= $pmj['id_peminjam'] ?>"
+                                    data-no_identitas="<?= htmlspecialchars($pmj['no_identitas']) ?>"
+                                    data-nama="<?= htmlspecialchars($pmj['nama']) ?>"
+                                    data-no_telp="<?= htmlspecialchars($pmj['no_telp']) ?>"
+                                    data-jurusan="<?= htmlspecialchars($pmj['jurusan']) ?>">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                                </button>
+                                <button class="btn-action-icon btn-delete" title="Hapus Data"
+                                    onclick="openDeleteModal('delete_peminjam', <?= $pmj['id_peminjam'] ?>, 'Peminjam (<?= htmlspecialchars($pmj['nama']) ?>)')">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                                </button>
+                            </div>
+                        </td>
+                      </tr>
+                  <?php endforeach; ?>
+              <?php else: ?>
+                  <tr><td colspan="6" style="text-align:center; color: #94a3b8;">Belum ada data peminjam.</td></tr>
+              <?php endif; ?>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
     </main>
   </div>
 
-  <!-- POPUP MODAL TAMBAH PETUGAS -->
+  <!-- ========================================== -->
+  <!-- MODAL TAMBAH PETUGAS                       -->
+  <!-- ========================================== -->
   <div class="custom-overlay" id="modal-petugas">
       <div class="custom-modal">
           <h2>Tambah Petugas Go-bike</h2>
           <p>Isi data petugas baru di bawah ini.</p>
           <form method="POST" action="">
             <input type="hidden" name="action" value="add_petugas">
-            
             <div class="form-group">
               <label>Letak Shelter</label>
               <select name="shelter" required>
@@ -462,7 +701,6 @@ try {
               <label>Password</label>
               <input type="password" name="password" placeholder="Masukkan Password" required>
             </div>
-            
             <div class="modal-actions">
                 <button type="button" class="btn-cancel" onclick="closeCustomModal('modal-petugas')">Batal</button>
                 <button type="submit" class="btn-submit">Simpan Petugas</button>
@@ -471,14 +709,49 @@ try {
       </div>
   </div>
 
-  <!-- POPUP MODAL TAMBAH ADMIN -->
+  <!-- ========================================== -->
+  <!-- MODAL EDIT PETUGAS                         -->
+  <!-- ========================================== -->
+  <div class="custom-overlay" id="modal-edit-petugas">
+      <div class="custom-modal">
+          <h2>Edit Data Petugas</h2>
+          <p>Perbarui informasi petugas di bawah ini.</p>
+          <form method="POST" action="">
+            <input type="hidden" name="action" value="edit_petugas">
+            <input type="hidden" name="id_petugas" id="edit-petugas-id">
+            <div class="form-group">
+              <label>Letak Shelter</label>
+              <select name="shelter" id="edit-petugas-shelter" required>
+                <?php foreach($shelters as $s): ?>
+                    <option value="<?= $s['id_shelter'] ?>"><?= htmlspecialchars($s['nama_shelter']) ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Nomor Identitas (Username)</label>
+              <input type="text" name="nim" id="edit-petugas-nim" required>
+            </div>
+            <div class="form-group">
+              <label>Password Baru <span style="font-weight: 400; color: #94a3b8;">(Kosongkan jika tidak diubah)</span></label>
+              <input type="password" name="password" placeholder="Masukkan Password Baru">
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" onclick="closeCustomModal('modal-edit-petugas')">Batal</button>
+                <button type="submit" class="btn-submit" style="background: #d97706;">Simpan Perubahan</button>
+            </div>
+          </form>
+      </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL TAMBAH ADMIN                         -->
+  <!-- ========================================== -->
   <div class="custom-overlay" id="modal-admin">
       <div class="custom-modal">
           <h2>Tambah Admin Go-bike</h2>
           <p>Isi data admin baru di bawah ini.</p>
           <form method="POST" action="">
             <input type="hidden" name="action" value="add_admin">
-            
             <div class="form-group">
               <label>Nomor Identitas (Username)</label>
               <input type="text" name="nim" placeholder="Masukkan NIM / Username" required>
@@ -487,10 +760,145 @@ try {
               <label>Password</label>
               <input type="password" name="password" placeholder="Masukkan Password" required>
             </div>
-            
             <div class="modal-actions">
                 <button type="button" class="btn-cancel" onclick="closeCustomModal('modal-admin')">Batal</button>
                 <button type="submit" class="btn-submit">Simpan Admin</button>
+            </div>
+          </form>
+      </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL EDIT ADMIN                           -->
+  <!-- ========================================== -->
+  <div class="custom-overlay" id="modal-edit-admin">
+      <div class="custom-modal">
+          <h2>Edit Data Admin</h2>
+          <p>Perbarui informasi admin di bawah ini.</p>
+          <form method="POST" action="">
+            <input type="hidden" name="action" value="edit_admin">
+            <input type="hidden" name="id_admin" id="edit-admin-id">
+            <div class="form-group">
+              <label>Nomor Identitas (Username)</label>
+              <input type="text" name="nim" id="edit-admin-nim" required>
+            </div>
+            <div class="form-group">
+              <label>Password Baru <span style="font-weight: 400; color: #94a3b8;">(Kosongkan jika tidak diubah)</span></label>
+              <input type="password" name="password" placeholder="Masukkan Password Baru">
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" onclick="closeCustomModal('modal-edit-admin')">Batal</button>
+                <button type="submit" class="btn-submit" style="background: #d97706;">Simpan Perubahan</button>
+            </div>
+          </form>
+      </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL TAMBAH PEMINJAM                      -->
+  <!-- ========================================== -->
+  <div class="custom-overlay" id="modal-peminjam">
+      <div class="custom-modal">
+          <h2>Tambah Peminjam Go-bike</h2>
+          <p>Isi data peminjam baru di bawah ini.</p>
+          <form method="POST" action="">
+            <input type="hidden" name="action" value="add_peminjam">
+            <div class="form-group">
+              <label>Nomor Identitas (NIM)</label>
+              <input type="text" name="no_identitas" placeholder="Masukkan NIM" required>
+            </div>
+            <div class="form-group">
+              <label>Nama Lengkap</label>
+              <input type="text" name="nama" placeholder="Masukkan Nama Lengkap" required>
+            </div>
+            <div class="form-group">
+              <label>No. Telepon</label>
+              <input type="text" name="no_telp" placeholder="Masukkan No. Telepon" required>
+            </div>
+            <div class="form-group">
+              <label>Jurusan</label>
+              <select name="jurusan" required>
+                <option value="" disabled selected>Pilih Jurusan...</option>
+                <option value="Teknik Sipil">Teknik Sipil</option>
+                <option value="Teknik Mesin">Teknik Mesin</option>
+                <option value="Teknik Elektro">Teknik Elektro</option>
+                <option value="Teknik Kimia">Teknik Kimia</option>
+                <option value="Akuntansi">Akuntansi</option>
+                <option value="Administrasi Niaga">Administrasi Niaga</option>
+                <option value="Teknologi Informasi">Teknologi Informasi</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Password</label>
+              <input type="password" name="password" placeholder="Masukkan Password" required>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" onclick="closeCustomModal('modal-peminjam')">Batal</button>
+                <button type="submit" class="btn-submit">Simpan Peminjam</button>
+            </div>
+          </form>
+      </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL EDIT PEMINJAM                        -->
+  <!-- ========================================== -->
+  <div class="custom-overlay" id="modal-edit-peminjam">
+      <div class="custom-modal">
+          <h2>Edit Data Peminjam</h2>
+          <p>Perbarui informasi peminjam di bawah ini.</p>
+          <form method="POST" action="">
+            <input type="hidden" name="action" value="edit_peminjam">
+            <input type="hidden" name="id_peminjam" id="edit-peminjam-id">
+            <div class="form-group">
+              <label>Nomor Identitas (NIM)</label>
+              <input type="text" name="no_identitas" id="edit-peminjam-no_identitas" required>
+            </div>
+            <div class="form-group">
+              <label>Nama Lengkap</label>
+              <input type="text" name="nama" id="edit-peminjam-nama" required>
+            </div>
+            <div class="form-group">
+              <label>No. Telepon</label>
+              <input type="text" name="no_telp" id="edit-peminjam-no_telp" required>
+            </div>
+            <div class="form-group">
+              <label>Jurusan</label>
+              <select name="jurusan" id="edit-peminjam-jurusan" required>
+                <option value="Teknik Sipil">Teknik Sipil</option>
+                <option value="Teknik Mesin">Teknik Mesin</option>
+                <option value="Teknik Elektro">Teknik Elektro</option>
+                <option value="Teknik Kimia">Teknik Kimia</option>
+                <option value="Akuntansi">Akuntansi</option>
+                <option value="Administrasi Niaga">Administrasi Niaga</option>
+                <option value="Teknologi Informasi">Teknologi Informasi</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Password Baru <span style="font-weight: 400; color: #94a3b8;">(Kosongkan jika tidak diubah)</span></label>
+              <input type="password" name="password" placeholder="Masukkan Password Baru">
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" onclick="closeCustomModal('modal-edit-peminjam')">Batal</button>
+                <button type="submit" class="btn-submit" style="background: #d97706;">Simpan Perubahan</button>
+            </div>
+          </form>
+      </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL KONFIRMASI HAPUS (GENERIK)           -->
+  <!-- ========================================== -->
+  <div class="custom-overlay" id="modal-delete">
+      <div class="custom-modal">
+          <h2>Konfirmasi Hapus</h2>
+          <p>Apakah Anda yakin ingin menghapus <strong id="delete-target-name"></strong> secara permanen? Tindakan ini tidak dapat dibatalkan.</p>
+          <form method="POST" action="">
+            <input type="hidden" name="action" id="delete-action">
+            <input type="hidden" name="id" id="delete-id">
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" onclick="closeCustomModal('modal-delete')">Batal</button>
+                <button type="submit" class="btn-danger">Ya, Hapus</button>
             </div>
           </form>
       </div>
@@ -516,11 +924,33 @@ try {
   </div>
 
   <script>
+      // Buka Tutup Modal
       function openCustomModal(id) {
           document.getElementById(id).style.display = 'flex';
       }
       function closeCustomModal(id) {
           document.getElementById(id).style.display = 'none';
+      }
+
+      // Isi Form Edit Otomatis berdasarkan atribut data-*
+      function openEditModal(button, modalId) {
+          const modal = document.getElementById(modalId);
+          
+          for (const key in button.dataset) {
+              const inputField = modal.querySelector(`[name="${key}"]`);
+              if (inputField) {
+                  inputField.value = button.dataset[key];
+              }
+          }
+          modal.style.display = 'flex';
+      }
+
+      // Buka Modal Konfirmasi Hapus
+      function openDeleteModal(action, id, name) {
+          document.getElementById('delete-action').value = action;
+          document.getElementById('delete-id').value = id;
+          document.getElementById('delete-target-name').textContent = name;
+          openCustomModal('modal-delete');
       }
   </script>
   
