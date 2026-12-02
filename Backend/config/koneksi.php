@@ -6,8 +6,11 @@ $host   = getenv('DB_HOST') ?: 'aws-1-ap-northeast-1.pooler.supabase.com';
 $port   = getenv('DB_PORT') ?: '5432';   // 5432 = session mode (SET TIME ZONE tetap berlaku)
 $dbname = getenv('DB_NAME') ?: 'postgres';
 $user   = getenv('DB_USER') ?: 'postgres.tksthsjgupcsdepftqab';
-$pass   = getenv('DB_PASS');
+$pass   = getenv('DB_PASS') ?: 'Gowes133122';
 
+if ($pass === false || $pass === '') {
+    die("DB_PASS belum diset di environment.");
+}
 
 $dsn = "pgsql:host=$host;port=$port;dbname=$dbname;sslmode=require";
 
