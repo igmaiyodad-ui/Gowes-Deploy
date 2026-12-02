@@ -36,6 +36,7 @@ body.admin { background: var(--page); }
 .stat { background: #fff; border-radius: 16px; padding: 18px 20px; }
 .stat .k { font-size: 13px; color: var(--muted); }
 .stat .v { font-size: 36px; font-weight: 700; margin-top: 4px; line-height: 1.2; }
+.stat .v { color: var(--primary) !important; }
 
 .panel { background: #fff; border-radius: 16px; padding: 20px 24px; margin-top: 22px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
