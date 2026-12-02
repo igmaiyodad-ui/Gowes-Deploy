@@ -57,6 +57,7 @@ $shelters = $pdo->query($sql_shelter)->fetchAll();
         <a href="dashboard.php" class="on">Dashboard</a>
         <a href="unit.php">Unit Go-bike</a>
         <a href="peminjaman.php">Peminjaman</a>
+        <a href="pengembalian.php">Pengembalian</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
       </nav>

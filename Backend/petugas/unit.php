@@ -93,6 +93,7 @@ try {
         <a href="dashboard.php">Dashboard</a>
         <a href="unit.php" class="on">Unit Go-bike</a>
         <a href="peminjaman.php">Peminjaman</a>
+        <a href="pengembalian.php">Pengembalian</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
       </nav>
