@@ -8,9 +8,6 @@ $dbname = getenv('DB_NAME') ?: 'postgres';
 $user   = getenv('DB_USER') ?: 'postgres.tksthsjgupcsdepftqab';
 $pass   = getenv('DB_PASS');
 
-if ($pass === false || $pass === '') {
-    die("DB_PASS belum diset di environment.");
-}
 
 $dsn = "pgsql:host=$host;port=$port;dbname=$dbname;sslmode=require";
 
