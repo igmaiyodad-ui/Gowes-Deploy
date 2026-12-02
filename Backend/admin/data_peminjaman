@@ -283,10 +283,10 @@ $data_peminjam = $stmt->fetchAll();
                 <a href="dashboard.php">Dashboard</a>
                 <a href="unit.php">Unit Go-bike</a>
                 <a href="peminjaman.php">Peminjaman</a>
-                <a href="data_peminjaman.php" class="on">Data Peminjam</a>
                 <a href="sanksi.php">Sanksi</a>
                 <a href="laporan.php">Laporan Kondisi</a>
                 <a href="riwayat.php">Riwayat Peminjaman</a>
+                <a href="data_peminjaman.php" class="on">Data Peminjam</a>
             </nav>
 
             <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
