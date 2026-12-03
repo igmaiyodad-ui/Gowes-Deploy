@@ -19,4 +19,4 @@ RUN chown -R www-data:www-data /var/www/html \
 EXPOSE 80
 
 # Jalankan Apache di port bawaan 80 (atau sesuaikan otomatis jika Railway menyuntikkan variabel $PORT)
-CMD ["sh", "-c", "sed -i \"s/80/\${PORT:-80}/g\" /etc/apache2/sites-available/000-default.conf /etc/apache2/ports.conf && apache2-foreground"]
+CMD sed -i "s/80/${PORT:-80}/g" /etc/apache2/sites-available/000-default.conf /etc/apache2/ports.conf && apache2-foreground
