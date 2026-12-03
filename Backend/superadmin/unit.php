@@ -47,7 +47,8 @@ try {
   <link rel="stylesheet" href="../assets/css/tokens.css">
   <link rel="stylesheet" href="../assets/css/base.css">
   <link rel="stylesheet" href="../assets/css/components.css">
-  <link rel="stylesheet" href="../assets/css/panel.css">
+  <link rel="stylesheet" href="../assets/css/panel.css">
+  <link rel="stylesheet" href="../assets/css/custom.css">
 </head>
 
 <body class="admin" data-peran="superadmin">
@@ -75,10 +76,11 @@ try {
         <a href="dashboard.php">Dashboard</a>
         <a href="unit.php" class="on">Unit Go-bike</a>
         <a href="peminjaman.php">Peminjaman</a>
+        <a href="pengembalian.php">Pengembalian</a>
         <a href="sanksi.php">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
-        <a href="tambah-petugas-admin.php">Tambah Petugas/Admin</a>
+        <a href="tambah-petugas-admin.php">Manajemen Pengguna</a>
       </nav>
 
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
@@ -88,10 +90,10 @@ try {
     <main class="main">
       <header class="topbar-a">
         <div>
-          <h1>Unit Go-bike</h1>
-          <p>Kelola data unit dan status ketersediaan</p>
+          <h1 class="page-title">Unit Go-bike</h1>
+          <p class="page-sub">Kelola data unit dan status ketersediaan</p>
         </div>
-        <span class="pill">SuperAdmin</span>
+        <span class="pill">Super Admin</span>
       </header>
 
       <section class="panel">
@@ -131,7 +133,7 @@ try {
                   <?php endforeach; ?>
               <?php else: ?>
                   <tr>
-                      <td colspan="4" style="text-align: center; padding: 20px; color: var(--muted);">
+                      <td colspan="4" class="empty-state">
                           Belum ada data unit sepeda.
                       </td>
                   </tr>

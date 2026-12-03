@@ -240,14 +240,14 @@ $prefixExport = $queryStr !== '' ? ('?' . $queryStr . '&export=') : '?export=';
         <a href="sanksi.php">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php" class="on">Riwayat Peminjaman</a>
-        <a href="tambah-petugas-admin.php">Tambah Petugas/Admin</a>
+        <a href="tambah-petugas-admin.php">Manajemen Pengguna</a>
       </nav>
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
     </aside>
 
     <!-- ===== KONTEN UTAMA ===== -->
     <main class="main">
-      <header class="topbar-a" style="margin-bottom: 24px;">
+      <header class="topbar-a">
         <div>
           <h1 class="page-title">Riwayat Peminjaman</h1>
           <p class="page-sub">Rekap seluruh peminjaman Go-bike</p>

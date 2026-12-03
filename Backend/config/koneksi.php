@@ -25,7 +25,7 @@ try {
 
     // 2. Set timezone sesi PostgreSQL tepat setelah konek
     $pdo->exec("SET TIME ZONE 'Asia/Jakarta'");
-
+    
     // 3. Verifikasi, kalau gagal hentikan supaya tidak menyimpan waktu yang salah
     $tz = $pdo->query("SHOW TIME ZONE")->fetchColumn();
     if ($tz !== 'Asia/Jakarta') {

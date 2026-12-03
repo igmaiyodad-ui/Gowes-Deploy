@@ -156,296 +156,78 @@ try {
   <link rel="stylesheet" href="../assets/css/tokens.css">
   <link rel="stylesheet" href="../assets/css/base.css">
   <link rel="stylesheet" href="../assets/css/components.css">
-  <link rel="stylesheet" href="../assets/css/panel.css">
-  
+  <link rel="stylesheet" href="../assets/css/panel.css">
+  <link rel="stylesheet" href="../assets/css/custom.css">
   <style>
-      .alert-success { background: #ecfdf5; color: #047857; padding: 14px 20px; border-radius: 10px; margin-bottom: 20px; border: 1px solid #a7f3d0; font-size: 14px; font-weight: 500; }
-      .alert-error { background: #fef2f2; color: #b91c1c; padding: 14px 20px; border-radius: 10px; margin-bottom: 20px; border: 1px solid #fecaca; font-size: 14px; font-weight: 500; }
-
-      .panel {
-          border-radius: 16px;
-          box-shadow: 0 4px 24px rgba(0, 0, 0, 0.03);
-          border: 1px solid #f1f5f9;
-          background: #ffffff;
-          margin-bottom: 24px;
-      }
-      .panel-head {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 12px;
-          padding: 24px;
-          border-bottom: 1px solid #f8fafc;
-      }
-      .panel-head h2 {
-          font-size: 18px;
-          color: #1e293b;
-          font-weight: 600;
-          margin: 0;
-      }
-
-      .toolbar {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          flex-wrap: wrap;
-      }
+      .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
       .btn-aesthetic {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          height: 40px;
-          padding: 0 20px;
-          border-radius: 10px;
-          font-size: 13px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: all 0.2s ease;
-          border: none;
-          background: #4f46e5;
-          color: #ffffff;
+          display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+          height: 36px; padding: 0 18px; border-radius: 10px;
+          font-size: 12.5px; font-weight: 700; cursor: pointer;
+          transition: background 0.2s, box-shadow 0.2s; border: none;
+          background: var(--gw-accent); color: #ffffff;
       }
-      .btn-aesthetic:hover {
-          background: #4338ca;
-          transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(79, 70, 229, 0.2);
-      }
-      .btn-aesthetic svg {
-          width: 16px;
-          height: 16px;
-      }
-      
+      .btn-aesthetic:hover { background: var(--gw-accent-d); box-shadow: 0 4px 12px rgba(59, 47, 166, 0.25); }
+      .btn-aesthetic svg { width: 15px; height: 15px; }
+
       .search-form {
-          display: flex;
-          align-items: center;
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
-          border-radius: 10px;
-          padding: 0 16px;
-          height: 40px;
-          width: 250px;
-          max-width: 100%;
-          transition: border 0.2s;
+          display: flex; align-items: center; background: #fff;
+          border: 1.5px solid var(--gw-accent); border-radius: 10px;
+          padding: 0 12px; height: 36px; width: 220px; max-width: 100%;
+          transition: box-shadow 0.2s;
       }
-      .search-form:focus-within {
-          border-color: #4f46e5;
-          background: #fff;
-          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
-      }
-      .search-form svg {
-          color: #94a3b8;
-          width: 18px;
-          height: 18px;
-      }
+      .search-form:focus-within { box-shadow: 0 0 0 3px rgba(59, 47, 166, 0.12); }
+      .search-form svg { color: var(--gw-accent); width: 16px; height: 16px; flex-shrink: 0; }
       .search-form input {
-          border: none;
-          background: transparent;
-          outline: none;
-          width: 100%;
-          margin-left: 10px;
-          font-size: 13px;
-          color: #334155;
+          border: none; background: transparent; outline: none; width: 100%;
+          margin-left: 8px; font-size: 13px; color: var(--gw-text);
       }
-      .search-form input::placeholder {
-          color: #94a3b8;
-      }
+      .search-form input::placeholder { color: #a3a2bd; }
 
-      /* ========================================= */
-      /* FITUR SCROLL PADA TABEL                   */
-      /* ========================================= */
-      .table-wrap {
-          padding: 0 24px 24px 24px;
-          max-height: 350px; 
-          overflow-y: auto;  
-          overflow-x: auto;  
-      }
+      .table-wrap { max-height: 360px; overflow-y: auto; overflow-x: auto; }
+      .table-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+      .table-wrap::-webkit-scrollbar-track { background: #f5f4fb; border-radius: 4px; }
+      .table-wrap::-webkit-scrollbar-thumb { background: #d5d3eb; border-radius: 4px; }
+      .tbl th { position: sticky; top: 0; background-color: #ffffff; z-index: 10; }
 
-      .table-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
-      .table-wrap::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
-      .table-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-      .table-wrap::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-
-      .tbl {
-          width: 100%;
-          border-collapse: separate; 
-          border-spacing: 0;
-      }
-      
-      .tbl th {
-          color: #64748b;
-          font-size: 13px;
-          font-weight: 500;
-          padding: 16px 12px;
-          text-align: left;
-          
-          position: sticky;
-          top: 0;
-          background-color: #ffffff;
-          z-index: 10;
-          border-bottom: 1px solid #e2e8f0;
-          box-shadow: 0 1px 0 #e2e8f0; 
-      }
-      
-      .tbl td {
-          padding: 18px 12px;
-          font-size: 14px;
-          color: #334155;
-          border-bottom: 1px solid #f1f5f9;
-          vertical-align: middle;
-      }
-      .tbl tr:last-child td {
-          border-bottom: none;
-      }
-
-      .badge-aktif {
-          display: inline-flex;
-          align-items: center;
-          padding: 6px 14px;
-          background: #dcfce7;
-          color: #15803d;
-          border-radius: 20px;
-          font-size: 12px;
-          font-weight: 600;
-          letter-spacing: 0.3px;
-      }
-
-      /* ========================================= */
-      /* TOMBOL AKSI (EDIT & HAPUS)                */
-      /* ========================================= */
-      .action-group {
-          display: flex;
-          gap: 8px;
-          align-items: center;
-      }
+      .action-group { display: flex; gap: 8px; align-items: center; }
       .btn-action-icon {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 32px;
-          height: 32px;
-          border-radius: 8px;
-          border: none;
-          cursor: pointer;
-          transition: 0.2s;
+          display: inline-flex; align-items: center; justify-content: center;
+          width: 32px; height: 32px; border-radius: 999px; border: none;
+          cursor: pointer; transition: 0.2s;
       }
-      .btn-action-icon svg { width: 16px; height: 16px; }
-      
-      .btn-edit {
-          background: #fef3c7;
-          color: #b45309;
-      }
-      .btn-edit:hover { background: #fde68a; color: #92400e; }
-      
-      .btn-delete {
-          background: #fee2e2;
-          color: #b91c1c;
-      }
+      .btn-action-icon svg { width: 15px; height: 15px; }
+      .btn-edit { background: var(--gw-soft); color: var(--gw-accent); }
+      .btn-edit:hover { background: #d8d4f5; color: var(--gw-accent-d); }
+      .btn-delete { background: #fee2e2; color: #b91c1c; }
       .btn-delete:hover { background: #fecaca; color: #991b1b; }
 
-      /* ========================================= */
-      /* MODAL STYLING                             */
-      /* ========================================= */
       .custom-overlay {
-          display: none;
-          position: fixed;
-          top: 0; left: 0; width: 100%; height: 100%;
-          background: rgba(15, 23, 42, 0.6);
-          z-index: 9999;
-          align-items: center;
-          justify-content: center;
-          backdrop-filter: blur(4px);
+          display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+          background: rgba(15, 23, 42, 0.55); z-index: 9999;
+          align-items: center; justify-content: center; backdrop-filter: blur(3px); padding: 16px;
       }
       .custom-modal {
-          background: #fff;
-          width: 90%;
-          max-width: 440px;
-          padding: 28px;
-          border-radius: 16px;
-          box-shadow: 0 20px 40px rgba(0,0,0,0.2);
-          animation: modalSlideIn 0.3s ease;
+          background: #fff; width: 100%; max-width: 440px; padding: 28px;
+          border-radius: 20px; box-shadow: 0 20px 40px rgba(27, 24, 80, 0.2);
+          animation: modalSlideIn 0.25s ease;
       }
-      @keyframes modalSlideIn {
-          from { transform: translateY(20px); opacity: 0; }
-          to { transform: translateY(0); opacity: 1; }
-      }
-      .custom-modal h2 {
-          margin-top: 0;
-          margin-bottom: 6px;
-          font-size: 20px;
-          color: #1e293b;
-      }
-      .custom-modal p {
-          font-size: 14px;
-          color: #64748b;
-          margin-bottom: 20px;
-      }
-      .form-group {
-          margin-bottom: 16px;
-          text-align: left;
-      }
-      .form-group label {
-          display: block;
-          font-size: 13px;
-          font-weight: 500;
-          color: #475569;
-          margin-bottom: 6px;
-      }
+      @keyframes modalSlideIn { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+      .custom-modal h2 { margin-top: 0; margin-bottom: 6px; font-size: 19px; font-weight: 800; color: var(--gw-text); }
+      .custom-modal p { font-size: 13.5px; color: var(--gw-muted); margin-bottom: 20px; }
+      .form-group { margin-bottom: 16px; text-align: left; }
+      .form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--gw-text); margin-bottom: 6px; }
       .form-group input, .form-group select {
-          width: 100%;
-          height: 42px;
-          padding: 0 14px;
-          border: 1px solid #cbd5e1;
-          border-radius: 10px;
-          font-size: 14px;
-          outline: none;
-          transition: all 0.2s;
+          width: 100%; height: 42px; padding: 0 14px; border: 1px solid #cbd5e1;
+          border-radius: 10px; font-size: 14px; color: var(--gw-text); outline: none; transition: all 0.2s;
       }
-      .form-group input:focus, .form-group select:focus {
-          border-color: #4f46e5;
-          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
-      }
-      .modal-actions {
-          display: flex;
-          justify-content: flex-end;
-          gap: 12px;
-          margin-top: 24px;
-      }
-      .btn-cancel {
-          background: #f1f5f9;
-          color: #475569;
-          border: none;
-          padding: 10px 20px;
-          border-radius: 10px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: background 0.2s;
-      }
-      .btn-cancel:hover { background: #e2e8f0; }
-      .btn-submit {
-          background: #4f46e5;
-          color: #fff;
-          border: none;
-          padding: 10px 20px;
-          border-radius: 10px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: background 0.2s;
-      }
-      .btn-submit:hover { background: #4338ca; }
-      
-      /* Tombol Khusus Hapus di Modal */
-      .btn-danger {
-          background: #dc2626;
-          color: #fff;
-          border: none;
-          padding: 10px 20px;
-          border-radius: 10px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: background 0.2s;
-      }
+      .form-group input:focus, .form-group select:focus { border-color: var(--gw-accent); box-shadow: 0 0 0 3px rgba(59, 47, 166, 0.12); }
+      .modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
+      .btn-cancel { background: #f4f3fa; color: var(--gw-text); border: none; padding: 10px 20px; border-radius: 10px; font-weight: 600; cursor: pointer; }
+      .btn-cancel:hover { background: var(--gw-soft); }
+      .btn-submit { background: var(--gw-accent); color: #fff; border: none; padding: 10px 20px; border-radius: 10px; font-weight: 600; cursor: pointer; }
+      .btn-submit:hover { background: var(--gw-accent-d); }
+      .btn-danger { background: #dc2626; color: #fff; border: none; padding: 10px 20px; border-radius: 10px; font-weight: 600; cursor: pointer; }
       .btn-danger:hover { background: #b91c1c; }
   </style>
 </head>
@@ -489,10 +271,10 @@ try {
     <main class="main">
       <header class="topbar-a">
         <div>
-          <h1>Manajemen Pengguna</h1>
-          <p>Data Petugas, Admin, dan Peminjam Go-bike</p>
+          <h1 class="page-title">Manajemen Pengguna</h1>
+          <p class="page-sub">Data Petugas, Admin, dan Peminjam Go-bike</p>
         </div>
-        <span class="pill">SuperAdmin</span>
+        <span class="pill">Super Admin</span>
       </header>
 
       <?= $pesan ?>

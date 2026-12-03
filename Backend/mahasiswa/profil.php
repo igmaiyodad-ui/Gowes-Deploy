@@ -50,6 +50,7 @@ try {
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/mahasiswa.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
+  <link rel="stylesheet" href="../assets/css/footer.css">
 </head>
 
 <body class="user ">
@@ -64,11 +65,9 @@ try {
         <span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="4.8" cy="13" r="3" /><circle cx="15.2" cy="13" r="3" /><path d="M4.8 13 8 7.2h4.2l3 5.8M8 7.2 7 5H5M12.2 7.2 10.6 13" /></svg></span>Peminjaman</a>
       <a class="navitem" href="scan.php">
         <span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M13 3h2.5A1.5 1.5 0 0 1 17 4.5V7M17 13v2.5a1.5 1.5 0 0 1-1.5 1.5H13M7 17H4.5A1.5 1.5 0 0 1 3 15.5V13M6.5 10h7" /></svg></span>Scan QR</a>
-      <a class="navitem on" href="profil.php">
-        <span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="6.6" r="3.2" /><path d="M3.8 17c.9-3.1 3.2-4.6 6.2-4.6s5.3 1.5 6.2 4.6" /></svg></span>Profil</a>
     </nav>
     
-    <a href="profil.php" class="user-pill-btn logged-in" title="Buka Profil" style="text-decoration: none;">
+    <a href="profil.php" class="user-pill-btn logged-in" title="Buka Profil" style="text-decoration: none; cursor: pointer;">
         <span><?= htmlspecialchars($user['nama']) ?></span>
         <div class="avatar-sm"><?= $inisial ?></div>
     </a>
@@ -88,7 +87,7 @@ try {
             <div class="row"><span class="k">NIM</span><span class="v"><?= htmlspecialchars($user['no_identitas']) ?></span></div>
             <div class="row"><span class="k">Nama</span><span class="v"><?= htmlspecialchars($user['nama']) ?></span></div>
             <div class="row"><span class="k">No. Telepon</span><span class="v"><?= htmlspecialchars(!empty($user['no_telp']) ? $user['no_telp'] : '-') ?></span></div>
-            <div class="row"><span class="k">Alamat</span><span class="v"><?= htmlspecialchars(!empty($user['alamat']) ? $user['alamat'] : '-') ?></span></div>
+            <div class="row"><span class="k">Jurusan</span><span class="v"><?= htmlspecialchars(!empty($user['jurusan']) ? $user['jurusan'] : '-') ?></span></div>
           </div>
         </div>
         

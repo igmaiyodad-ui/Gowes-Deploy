@@ -163,7 +163,7 @@ function formatTanggalIndo($dateString) {
         <a href="sanksi.php">Sanksi</a>
         <a href="laporan.php" class="on">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
-        <a href="tambah-petugas-admin.php">Tambah Petugas/Admin</a>
+        <a href="tambah-petugas-admin.php">Manajemen Pengguna</a>
       </nav>
 
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
@@ -171,7 +171,7 @@ function formatTanggalIndo($dateString) {
 
     <!-- ===== KONTEN UTAMA ===== -->
     <main class="main">
-      <header class="topbar-a" style="margin-bottom: 24px;">
+      <header class="topbar-a">
         <div>
           <h1 class="page-title">Laporan Kondisi</h1>
           <p class="page-sub">Laporan yang dikirim mahasiswa setelah pengembalian</p>

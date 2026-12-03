@@ -136,103 +136,11 @@ try {
   <link rel="stylesheet" href="../assets/css/tokens.css">
   <link rel="stylesheet" href="../assets/css/base.css">
   <link rel="stylesheet" href="../assets/css/components.css">
-  <link rel="stylesheet" href="../assets/css/panel.css">
+  <link rel="stylesheet" href="../assets/css/panel.css">
+  <link rel="stylesheet" href="../assets/css/custom.css">
 
   <!-- Chart.js Library -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-  <style>
-    /* ========================================= */
-    /* CUSTOM STYLING UNTUK DASHBOARD            */
-    /* ========================================= */
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 16px;
-      margin-bottom: 24px;
-    }
-    
-    .stat {
-      background: #fff;
-      padding: 20px;
-      border-radius: 12px;
-      border: 1px solid #f1f5f9;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.02);
-      transition: transform 0.2s, box-shadow 0.2s;
-    }
-    
-    .stat:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 20px rgba(0,0,0,0.05);
-    }
-
-    .stat .k {
-      font-size: 13px;
-      color: #64748b;
-      font-weight: 500;
-      margin-bottom: 8px;
-    }
-    
-    .stat .v {
-      font-size: 28px;
-      font-weight: 700;
-      line-height: 1;
-    }
-
-    /* Layout Grid untuk Grafik */
-    .grid-charts {
-      display: grid;
-      grid-template-columns: 1fr 2fr;
-      gap: 20px;
-      margin-bottom: 24px;
-    }
-
-    @media (max-width: 992px) {
-      .grid-charts { grid-template-columns: 1fr; }
-    }
-
-    .chart-card {
-      background: #fff;
-      padding: 20px;
-      border-radius: 12px;
-      border: 1px solid #f1f5f9;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.02);
-      display: flex;
-      flex-direction: column;
-    }
-
-    .chart-card h3 {
-      font-size: 15px;
-      color: #1e293b;
-      margin: 0 0 16px 0;
-      font-weight: 600;
-    }
-
-    .chart-container {
-      position: relative;
-      height: 250px;
-      width: 100%;
-    }
-
-    /* Styling Shelter Card bawaan Anda */
-    .shelter-card {
-      background: #fff;
-      border: 1px solid #f1f5f9;
-      padding: 20px;
-      border-radius: 12px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.02);
-    }
-    .shelter-card h3 { font-size: 16px; color: #1e293b; margin: 0 0 8px 0; }
-    .shelter-card p { font-size: 13px; color: #64748b; margin: 0 0 16px 0; }
-    .shelter-card b { font-size: 14px; color: var(--primary); }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 20px;
-      margin-bottom: 24px;
-    }
-  </style>
 </head>
 
 <body class="admin" data-peran="superadmin">
@@ -256,10 +164,11 @@ try {
         <a href="dashboard.php" class="on">Dashboard</a>
         <a href="unit.php">Unit Go-bike</a>
         <a href="peminjaman.php">Peminjaman</a>
+        <a href="pengembalian.php">Pengembalian</a>
         <a href="sanksi.php">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
-        <a href="tambah-petugas-admin.php">Tambah Petugas/Admin</a>
+        <a href="tambah-petugas-admin.php">Manajemen Pengguna</a>
       </nav>
 
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
@@ -269,10 +178,10 @@ try {
     <main class="main">
       <header class="topbar-a">
         <div>
-          <h1>Dashboard Super Admin</h1>
-          <p>Senin–Jumat, 08.00–15.30 WIB</p>
+          <h1 class="page-title">Dashboard Super Admin</h1>
+          <p class="page-sub">Senin–Jumat, 08.00–15.30 WIB</p>
         </div>
-        <span class="pill">SuperAdmin</span>
+        <span class="pill">Super Admin</span>
       </header>
 
       <!-- STATISTIK CARDS -->
@@ -295,11 +204,11 @@ try {
         </div>
         <div class="stat">
           <div class="k">Petugas Aktif</div>
-          <div class="v" style="color:var(--primary)"><?= $petugas_aktif ?></div>
+          <div class="v" style="color:var(--gw-accent)"><?= $petugas_aktif ?></div>
         </div>
         <div class="stat">
           <div class="k">Admin Aktif</div>
-          <div class="v" style="color:var(--primary)"><?= $admin_aktif ?></div>
+          <div class="v" style="color:var(--gw-accent)"><?= $admin_aktif ?></div>
         </div>
       </section>
 
@@ -334,7 +243,7 @@ try {
 
         <!-- List Shelter (Kanan) -->
         <div>
-          <h3 style="font-size: 16px; color: #1e293b; margin: 0 0 16px 0;">Ringkasan Shelter</h3>
+          <h3 style="font-size: 16px; color: var(--gw-text); margin: 0 0 16px 0; font-weight: 800;">Ringkasan Shelter</h3>
           <div class="grid-2" style="grid-template-columns: 1fr; gap: 12px; margin-bottom: 0;">
             <?php if(count($shelters) > 0): ?>
                 <?php foreach($shelters as $shelter): ?>
@@ -344,8 +253,8 @@ try {
                         <p style="margin: 0; font-size: 12px;"><?= htmlspecialchars($shelter['lokasi']) ?></p>
                       </div>
                       <div style="text-align: right;">
-                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Tersedia</span>
-                        <b style="font-size: 16px; color: var(--primary);"><?= $shelter['unit_tersedia'] ?> / <?= $shelter['total_unit'] ?></b>
+                        <span style="font-size: 12px; color: var(--gw-muted); display: block; margin-bottom: 4px;">Tersedia</span>
+                        <b style="font-size: 16px; color: var(--gw-accent);"><?= $shelter['unit_tersedia'] ?> / <?= $shelter['total_unit'] ?></b>
                       </div>
                     </div>
                 <?php endforeach; ?>
@@ -399,7 +308,7 @@ try {
                   <?php endforeach; ?>
               <?php else: ?>
                   <tr>
-                      <td colspan="5" style="text-align: center; padding: 20px; color: var(--muted);">Tidak ada peminjaman aktif saat ini.</td>
+                      <td colspan="5" class="empty-state">Tidak ada peminjaman aktif saat ini.</td>
                   </tr>
               <?php endif; ?>
             </tbody>

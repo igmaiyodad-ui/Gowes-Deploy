@@ -36,6 +36,7 @@ try {
   <link rel="stylesheet" href="../assets/css/fonts.css"><link rel="stylesheet" href="../assets/css/tokens.css">
   <link rel="stylesheet" href="../assets/css/base.css"><link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/mahasiswa.css"><link rel="stylesheet" href="../assets/css/loader.css">
+  <link rel="stylesheet" href="../assets/css/footer.css">
 </head>
 <body class="user ">
   <header class="topbar">
@@ -44,12 +45,11 @@ try {
       <a class="navitem on" href="dashboard.php"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9.6 10 3.5l7 6.1V16a1 1 0 0 1-1 1h-3.4v-4.6H7.4V17H4a1 1 0 0 1-1-1z" /></svg></span>Dashboard</a>
       <a class="navitem" href="<?= $href_peminjaman ?>" <?= $disabled_style ?> <?= $disabled_title ?>><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="4.8" cy="13" r="3" /><circle cx="15.2" cy="13" r="3" /><path d="M4.8 13 8 7.2h4.2l3 5.8M8 7.2 7 5H5M12.2 7.2 10.6 13" /></svg></span>Peminjaman</a>
       <a class="navitem" href="<?= $href_scan ?>" <?= $disabled_style ?> <?= $disabled_title ?>><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M13 3h2.5A1.5 1.5 0 0 1 17 4.5V7M17 13v2.5a1.5 1.5 0 0 1-1.5 1.5H13M7 17H4.5A1.5 1.5 0 0 1 3 15.5V13M6.5 10h7" /></svg></span>Scan QR</a>
-      <a class="navitem" href="<?= $href_profil ?>" <?= $disabled_style ?> <?= $disabled_title ?>><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="6.6" r="3.2" /><path d="M3.8 17c.9-3.1 3.2-4.6 6.2-4.6s5.3 1.5 6.2 4.6" /></svg></span>Profil</a>
     </nav>
     <?php if ($is_logged_in): ?>
-        <a href="<?= $link_user_area ?>" class="user-pill-btn logged-in" title="Buka Profil"><span><?= htmlspecialchars($nama_user) ?></span><div class="avatar-sm"><?= $inisial ?></div></a>
+        <a href="<?= $link_user_area ?>" class="user-pill-btn logged-in" title="Buka Profil" style="text-decoration: none; cursor: pointer;"><span><?= htmlspecialchars($nama_user) ?></span><div class="avatar-sm"><?= $inisial ?></div></a>
     <?php else: ?>
-        <a href="<?= $link_user_area ?>" class="user-pill-btn guest" title="Klik untuk Masuk"><span>Login</span><div class="avatar-sm">?</div></a>
+        <a href="<?= $link_user_area ?>" class="user-pill-btn guest" title="Klik untuk Masuk" style="text-decoration: none; cursor: pointer;"><span>Login</span><div class="avatar-sm">?</div></a>
     <?php endif; ?>
   </header>
 
@@ -99,6 +99,8 @@ try {
       </div>
     </div>
   </main>
+  
+    <script src="../assets/js/footer.js"></script>
 
   <nav class="tabbar">
     <div class="tabbar-in">

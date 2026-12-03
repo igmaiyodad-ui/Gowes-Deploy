@@ -1,0 +1,114 @@
+/* =========================================
+   DASHBOARD CHART (admin/dashboard.php)
+   Taruh di: assets/css/dashboard-chart.css
+   Load SETELAH custom.css
+   ========================================= */
+
+.charts {
+  --ch-accent: #6a4fe3;
+  --ch-accent-soft: rgba(106, 79, 227, 0.12);
+  --ch-green: #16a34a;
+  --ch-red: #dc4444;
+  --ch-grid: #ecebf4;
+  --ch-axis: #8b8aa8;
+  --ch-title: #1b1850;
+  --ch-muted: #7b7a99;
+  display: grid;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.charts-row {
+  display: grid;
+  gap: 16px;
+}
+.charts-row.row-top { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+.charts-row.row-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ---------- Kartu ---------- */
+.chart-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px 22px 22px;
+  background: #fff;
+  border: 1px solid var(--ch-grid);
+  border-radius: 18px;
+  box-shadow: 0 4px 24px rgba(59, 47, 166, 0.05);
+}
+.chart-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ch-title);
+}
+.chart-card .chart-sub {
+  margin: 3px 0 14px;
+  font-size: 12px;
+  color: var(--ch-muted);
+}
+.chart-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 120px;
+  font-size: 13px;
+  color: #a3a2bd;
+}
+
+/* ---------- Line / area chart ---------- */
+.line-chart { width: 100%; height: auto; display: block; overflow: visible; }
+.line-chart .grid-line { stroke: var(--ch-grid); stroke-width: 1; }
+.line-chart .axis-text { fill: var(--ch-axis); font-size: 11px; font-family: inherit; }
+.line-chart .area { fill: var(--ch-accent-soft); }
+.line-chart .line { fill: none; stroke: var(--ch-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.line-chart .dot-last { fill: var(--ch-accent); stroke: #fff; stroke-width: 2; }
+.line-chart .hit { fill: transparent; cursor: pointer; }
+.line-chart .hit:hover { fill: var(--ch-accent-soft); }
+
+/* ---------- Donut ---------- */
+.donut-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 14px;
+}
+.donut { width: 100%; max-width: 190px; height: auto; display: block; }
+.donut .ring-bg { fill: none; stroke: #f1f0f8; stroke-width: 18; }
+.donut .ring-ok { fill: none; stroke: var(--ch-green); stroke-width: 18; }
+.donut .ring-bad { fill: none; stroke: var(--ch-red); stroke-width: 18; }
+.donut .center-pct { fill: var(--ch-title); font-size: 30px; font-weight: 500; font-family: inherit; }
+.donut .center-lbl { fill: var(--ch-muted); font-size: 11px; font-family: inherit; }
+
+.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; font-size: 12.5px; color: #4b4a6a; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; }
+.legend .lg-ok { background: var(--ch-green); }
+.legend .lg-bad { background: var(--ch-red); }
+
+/* ---------- Bar horizontal ---------- */
+.bar-list { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.bar-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.bar-label { font-weight: 600; color: var(--ch-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { height: 12px; border-radius: 999px; background: #f4f3fa; overflow: hidden; }
+.bar-fill { display: block; width: var(--w, 0%); height: 100%; border-radius: 999px; background: var(--ch-accent); transition: width 0.6s ease; }
+.bar-value { text-align: right; font-weight: 600; color: #4b4a6a; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 900px) {
+  .charts-row.row-top,
+  .charts-row.row-bottom { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .chart-card { padding: 16px; }
+  .bar-row { grid-template-columns: 62px minmax(0, 1fr) 28px; gap: 8px; }
+}
