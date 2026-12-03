@@ -6,7 +6,6 @@ session_start();
 // ==========================================
 require_once '../config/koneksi.php'; 
 
-// Cek apakah user sudah login sebagai superadmin
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'superadmin') {
     header("Location: ../auth/login.php");
     exit;
@@ -43,7 +42,52 @@ try {
     $admin_aktif = $stmt->fetchColumn();
 
     // ==========================================
-    // 3. LOGIKA PENGAMBILAN DATA SHELTER
+    // 3. DATA UNTUK GRAFIK (CHARTS)
+    // ==========================================
+    
+    // A. Data Grafik Status Unit (Doughnut)
+    $status_unit = ['Tersedia' => 0, 'Dipinjam' => 0, 'Perawatan' => 0];
+    $stmt_status = $pdo->query("SELECT status_ketersediaan, COUNT(*) as total FROM sepeda GROUP BY status_ketersediaan");
+    while ($row = $stmt_status->fetch()) {
+        $status_unit[$row['status_ketersediaan']] = (int)$row['total'];
+    }
+
+    // B. Data Grafik Peminjaman Aktif per Shelter (Bar)
+    $sql_shelter_chart = "SELECT s.nama_shelter, COUNT(pm.id_peminjaman) as total_aktif
+                          FROM shelter s
+                          LEFT JOIN sepeda sp ON s.id_shelter = sp.id_shelter
+                          LEFT JOIN peminjaman pm ON sp.id_sepeda = pm.id_sepeda AND pm.waktu_kembali IS NULL
+                          GROUP BY s.id_shelter, s.nama_shelter";
+    $stmt_shelter_chart = $pdo->query($sql_shelter_chart);
+    $shelter_chart_labels = [];
+    $shelter_chart_data = [];
+    while ($row = $stmt_shelter_chart->fetch()) {
+        $shelter_chart_labels[] = $row['nama_shelter'];
+        $shelter_chart_data[] = (int)$row['total_aktif'];
+    }
+
+    // C. Data Grafik Tren Peminjaman 7 Hari Terakhir (Line)
+    // Ambil data mentah
+    $stmt_tren = $pdo->query("SELECT DATE(waktu_mulai) as tgl, COUNT(*) as total 
+                              FROM peminjaman 
+                              WHERE waktu_mulai >= CURRENT_DATE - INTERVAL '6 days' 
+                              GROUP BY DATE(waktu_mulai)");
+    $tren_raw = [];
+    while ($row = $stmt_tren->fetch()) {
+        $tren_raw[$row['tgl']] = (int)$row['total'];
+    }
+
+    // Isi tanggal yang kosong dengan 0 agar grafik rapi
+    $tren_labels = [];
+    $tren_data = [];
+    for ($i = 6; $i >= 0; $i--) {
+        $date = date('Y-m-d', strtotime("-$i days"));
+        $tren_labels[] = date('d M', strtotime($date));
+        $tren_data[] = isset($tren_raw[$date]) ? $tren_raw[$date] : 0;
+    }
+
+    // ==========================================
+    // 4. LOGIKA PENGAMBILAN DATA SHELTER
     // ==========================================
     $sql_shelter = "SELECT 
                         s.nama_shelter, 
@@ -57,7 +101,7 @@ try {
     $shelters = $stmt->fetchAll();
 
     // ==========================================
-    // 4. LOGIKA PENGAMBILAN DATA PEMINJAMAN AKTIF
+    // 5. LOGIKA PENGAMBILAN DATA PEMINJAMAN AKTIF
     // ==========================================
     $sql_peminjaman = "SELECT 
                             p.no_identitas, 
@@ -93,12 +137,107 @@ try {
   <link rel="stylesheet" href="../assets/css/base.css">
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/panel.css">
+
+  <!-- Chart.js Library -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    /* ========================================= */
+    /* CUSTOM STYLING UNTUK DASHBOARD            */
+    /* ========================================= */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    
+    .stat {
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid #f1f5f9;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.02);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    .stat:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+    }
+
+    .stat .k {
+      font-size: 13px;
+      color: #64748b;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+    
+    .stat .v {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    /* Layout Grid untuk Grafik */
+    .grid-charts {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 992px) {
+      .grid-charts { grid-template-columns: 1fr; }
+    }
+
+    .chart-card {
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid #f1f5f9;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.02);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chart-card h3 {
+      font-size: 15px;
+      color: #1e293b;
+      margin: 0 0 16px 0;
+      font-weight: 600;
+    }
+
+    .chart-container {
+      position: relative;
+      height: 250px;
+      width: 100%;
+    }
+
+    /* Styling Shelter Card bawaan Anda */
+    .shelter-card {
+      background: #fff;
+      border: 1px solid #f1f5f9;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.02);
+    }
+    .shelter-card h3 { font-size: 16px; color: #1e293b; margin: 0 0 8px 0; }
+    .shelter-card p { font-size: 13px; color: #64748b; margin: 0 0 16px 0; }
+    .shelter-card b { font-size: 14px; color: var(--primary); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+  </style>
 </head>
 
 <body class="admin" data-peran="superadmin">
 
   <div class="admin-shell">
-
     <!-- ===== SIDEBAR ===== -->
     <aside class="sidebar">
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Buka atau tutup menu">
@@ -108,11 +247,8 @@ try {
           <a class="logo" href="dashboard.php"><img src="../img/logo-white.png" alt="GOWES"></a>
           <div class="role">Super Admin</div>
         </div>
-
         <label class="hamburger" for="nav-toggle" aria-label="Buka menu">
-          <span></span>
-          <span></span>
-          <span></span>
+          <span></span><span></span><span></span>
         </label>
       </div>
 
@@ -139,22 +275,23 @@ try {
         <span class="pill">SuperAdmin</span>
       </header>
 
+      <!-- STATISTIK CARDS -->
       <section class="stats">
         <div class="stat">
           <div class="k">Unit sepeda tersedia</div>
-          <div class="v" style="color:var(--primary)"><?= $unit_tersedia ?></div>
+          <div class="v" style="color:#10b981"><?= $unit_tersedia ?></div>
         </div>
         <div class="stat">
           <div class="k">Unit sepeda tidak tersedia</div>
-          <div class="v" style="color:var(--ink)"><?= $unit_tidak_tersedia ?></div>
+          <div class="v" style="color:#475569"><?= $unit_tidak_tersedia ?></div>
         </div>
         <div class="stat">
           <div class="k">Pengembalian Terlambat</div>
-          <div class="v" style="color:var(--orange)"><?= $peminjaman_terlambat ?></div>
+          <div class="v" style="color:#f59e0b"><?= $peminjaman_terlambat ?></div>
         </div>
         <div class="stat">
           <div class="k">User suspen aktif</div>
-          <div class="v" style="color:var(--red)"><?= $user_suspen ?></div>
+          <div class="v" style="color:#ef4444"><?= $user_suspen ?></div>
         </div>
         <div class="stat">
           <div class="k">Petugas Aktif</div>
@@ -166,23 +303,63 @@ try {
         </div>
       </section>
 
-      <section class="grid-2">
-        <?php if(count($shelters) > 0): ?>
-            <?php foreach($shelters as $shelter): ?>
-                <div class="shelter-card">
-                  <h3><?= htmlspecialchars($shelter['nama_shelter']) ?></h3>
-                  <p><?= htmlspecialchars($shelter['lokasi']) ?></p>
-                  <b><?= $shelter['unit_tersedia'] ?> dari <?= $shelter['total_unit'] ?> unit tersedia</b>
-                </div>
-            <?php endforeach; ?>
-        <?php else: ?>
-            <div class="shelter-card"><p>Belum ada data shelter.</p></div>
-        <?php endif; ?>
+      <!-- BAGIAN GRAFIK (CHARTS) -->
+      <section class="grid-charts">
+        <!-- Grafik 1: Doughnut Status Unit -->
+        <div class="chart-card">
+          <h3>Status Keseluruhan Unit</h3>
+          <div class="chart-container">
+            <canvas id="chartStatusUnit"></canvas>
+          </div>
+        </div>
+
+        <!-- Grafik 2: Line Tren Peminjaman -->
+        <div class="chart-card">
+          <h3>Tren Peminjaman (7 Hari Terakhir)</h3>
+          <div class="chart-container">
+            <canvas id="chartTren"></canvas>
+          </div>
+        </div>
       </section>
 
+      <!-- BAGIAN GRAFIK 2 & SHELTER -->
+      <section class="grid-charts" style="grid-template-columns: 1fr 2fr;">
+         <!-- Grafik 3: Bar Peminjaman per Shelter -->
+         <div class="chart-card">
+          <h3>Beban Kerja Shelter (Peminjaman Aktif)</h3>
+          <div class="chart-container">
+            <canvas id="chartShelter"></canvas>
+          </div>
+        </div>
+
+        <!-- List Shelter (Kanan) -->
+        <div>
+          <h3 style="font-size: 16px; color: #1e293b; margin: 0 0 16px 0;">Ringkasan Shelter</h3>
+          <div class="grid-2" style="grid-template-columns: 1fr; gap: 12px; margin-bottom: 0;">
+            <?php if(count($shelters) > 0): ?>
+                <?php foreach($shelters as $shelter): ?>
+                    <div class="shelter-card" style="display: flex; justify-content: space-between; align-items: center; padding: 16px;">
+                      <div>
+                        <h3 style="margin: 0 0 4px 0;"><?= htmlspecialchars($shelter['nama_shelter']) ?></h3>
+                        <p style="margin: 0; font-size: 12px;"><?= htmlspecialchars($shelter['lokasi']) ?></p>
+                      </div>
+                      <div style="text-align: right;">
+                        <span style="font-size: 12px; color: #64748b; display: block; margin-bottom: 4px;">Tersedia</span>
+                        <b style="font-size: 16px; color: var(--primary);"><?= $shelter['unit_tersedia'] ?> / <?= $shelter['total_unit'] ?></b>
+                      </div>
+                    </div>
+                <?php endforeach; ?>
+            <?php else: ?>
+                <div class="shelter-card"><p>Belum ada data shelter.</p></div>
+            <?php endif; ?>
+          </div>
+        </div>
+      </section>
+
+      <!-- TABEL PEMINJAMAN AKTIF -->
       <section class="panel">
         <div class="panel-head">
-          <h2>Peminjaman Aktif</h2>
+          <h2>Peminjaman Aktif Terbaru</h2>
           <a class="link" href="peminjaman.php">Lihat semua</a>
         </div>
         <div class="table-wrap">
@@ -200,7 +377,7 @@ try {
               <?php if(count($peminjaman_aktif) > 0): ?>
                   <?php foreach($peminjaman_aktif as $row): ?>
                       <tr>
-                        <td><?= htmlspecialchars($row['no_identitas']) ?></td>
+                        <td><strong><?= htmlspecialchars($row['no_identitas']) ?></strong></td>
                         <td><?= htmlspecialchars($row['kode_qr']) ?></td>
                         <td><?= htmlspecialchars($row['nama_shelter']) ?></td>
                         <td><?= date('H:i', strtotime($row['batas_kembali'])) ?> WIB</td>
@@ -222,7 +399,7 @@ try {
                   <?php endforeach; ?>
               <?php else: ?>
                   <tr>
-                      <td colspan="5" style="text-align: center;">Tidak ada peminjaman aktif saat ini.</td>
+                      <td colspan="5" style="text-align: center; padding: 20px; color: var(--muted);">Tidak ada peminjaman aktif saat ini.</td>
                   </tr>
               <?php endif; ?>
             </tbody>
@@ -251,6 +428,97 @@ try {
           </div>
       </div>
   </div>
+
+  <!-- SCRIPT CHART.JS -->
+  <script>
+    // Warna Tema
+    const colorPrimary = '#4f46e5';
+    const colorSuccess = '#10b981';
+    const colorWarning = '#f59e0b';
+    const colorDanger  = '#ef4444';
+    const colorGray    = '#cbd5e1';
+
+    // 1. Chart Doughnut: Status Unit
+    const ctxStatus = document.getElementById('chartStatusUnit').getContext('2d');
+    new Chart(ctxStatus, {
+      type: 'doughnut',
+      data: {
+        labels: ['Tersedia', 'Dipinjam', 'Perawatan'],
+        datasets: [{
+          data: [<?= $status_unit['Tersedia'] ?>, <?= $status_unit['Dipinjam'] ?>, <?= $status_unit['Perawatan'] ?>],
+          backgroundColor: [colorSuccess, colorPrimary, colorWarning],
+          borderWidth: 0,
+          hoverOffset: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '70%',
+        plugins: {
+          legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } }
+        }
+      }
+    });
+
+    // 2. Chart Line: Tren Peminjaman
+    const ctxTren = document.getElementById('chartTren').getContext('2d');
+    new Chart(ctxTren, {
+      type: 'line',
+      data: {
+        labels: <?= json_encode($tren_labels) ?>,
+        datasets: [{
+          label: 'Jumlah Peminjaman',
+          data: <?= json_encode($tren_data) ?>,
+          borderColor: colorPrimary,
+          backgroundColor: 'rgba(79, 70, 229, 0.1)',
+          borderWidth: 2,
+          pointBackgroundColor: colorPrimary,
+          pointRadius: 4,
+          fill: true,
+          tension: 0.4 // Membuat garis melengkung halus
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { stepSize: 1 } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+
+    // 3. Chart Bar: Peminjaman per Shelter
+    const ctxShelter = document.getElementById('chartShelter').getContext('2d');
+    new Chart(ctxShelter, {
+      type: 'bar',
+      data: {
+        labels: <?= json_encode($shelter_chart_labels) ?>,
+        datasets: [{
+          label: 'Peminjaman Aktif',
+          data: <?= json_encode($shelter_chart_data) ?>,
+          backgroundColor: colorPrimary,
+          borderRadius: 6,
+          barThickness: 30
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { stepSize: 1 } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  </script>
 
   <script>
       function openLogoutModal() {
