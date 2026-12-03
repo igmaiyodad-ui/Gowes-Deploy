@@ -10,26 +10,11 @@ require_once '../config/koneksi.php';
 
 $username = $_SESSION['username'] ?? 'admin';
 
-// ===== STATISTIK =====
-$unit_tersedia = (int) $pdo->query(
-  "SELECT COUNT(*) FROM sepeda WHERE status_ketersediaan = 'Tersedia'"
-)->fetchColumn();
+$unit_tersedia = (int) $pdo->query("SELECT COUNT(*) FROM sepeda WHERE status_ketersediaan = 'Tersedia'")->fetchColumn();
+$sedang_dipinjam = (int) $pdo->query("SELECT COUNT(*) FROM peminjaman WHERE waktu_kembali IS NULL")->fetchColumn();
+$terlambat = (int) $pdo->query("SELECT COUNT(*) FROM peminjaman WHERE waktu_kembali IS NULL AND batas_kembali < NOW()")->fetchColumn();
+$suspen_aktif = (int) $pdo->query("SELECT COUNT(*) FROM sanksi WHERE CURRENT_DATE BETWEEN tgl_mulai AND tgl_selesai")->fetchColumn();
 
-$sedang_dipinjam = (int) $pdo->query(
-  "SELECT COUNT(*) FROM peminjaman WHERE waktu_kembali IS NULL"
-)->fetchColumn();
-
-$terlambat = (int) $pdo->query(
-  "SELECT COUNT(*) FROM peminjaman
-   WHERE waktu_kembali IS NULL AND batas_kembali < NOW()"
-)->fetchColumn();
-
-$suspen_aktif = (int) $pdo->query(
-  "SELECT COUNT(*) FROM sanksi
-   WHERE CURRENT_DATE BETWEEN tgl_mulai AND tgl_selesai"
-)->fetchColumn();
-
-// ===== PEMINJAMAN AKTIF (maks 5) =====
 $aktif = $pdo->query(
   "SELECT p.batas_kembali, p.status_peminjaman, pm.no_identitas, s.kode_qr, sh.nama_shelter
    FROM peminjaman p
@@ -40,7 +25,6 @@ $aktif = $pdo->query(
    ORDER BY p.waktu_mulai DESC LIMIT 5"
 )->fetchAll();
 
-// ===== KETERSEDIAAN PER SHELTER =====
 $shelters = $pdo->query(
   "SELECT sh.nama_shelter, sh.lokasi,
           COUNT(s.id_sepeda) AS total,
@@ -64,6 +48,7 @@ $shelters = $pdo->query(
   <link rel="stylesheet" href="../assets/css/base.css">
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/panel.css">
+  <link rel="stylesheet" href="../assets/css/custom.css">
 </head>
 
 <body class="admin" data-peran="admin">
@@ -86,10 +71,10 @@ $shelters = $pdo->query(
         <a href="dashboard.php" class="on">Dashboard</a>
         <a href="unit.php">Unit Go-bike</a>
         <a href="peminjaman.php">Peminjaman</a>
+        <a href="pengembalian.php">Pengembalian</a>
         <a href="sanksi.php">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
-        <a href="data_peminjaman.php">Data Peminjam</a>
       </nav>
 
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
@@ -104,7 +89,6 @@ $shelters = $pdo->query(
         <span class="pill">Admin – RT POLINEMA</span>
       </header>
 
-      <!-- STATISTIK -->
       <section class="stats">
         <div class="stat">
           <div class="k">Unit tersedia</div>
@@ -124,7 +108,6 @@ $shelters = $pdo->query(
         </div>
       </section>
 
-      <!-- PEMINJAMAN AKTIF -->
       <section class="panel">
         <div class="panel-head">
           <h2>Peminjaman aktif</h2>
@@ -180,7 +163,6 @@ $shelters = $pdo->query(
         </div>
       </section>
 
-      <!-- KETERSEDIAAN PER SHELTER -->
       <section class="grid-2">
         <?php foreach ($shelters as $sh): ?>
           <div class="shelter-card">
@@ -193,7 +175,6 @@ $shelters = $pdo->query(
     </main>
   </div>
 
-  <!-- MODAL LOGOUT -->
   <div class="modal-overlay" id="logoutModal">
     <div class="modal-content">
       <div class="modal-icon">

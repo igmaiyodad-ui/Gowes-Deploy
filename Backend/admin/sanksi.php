@@ -2,17 +2,13 @@
 session_start();
 date_default_timezone_set('Asia/Jakarta');
 
-// 1. Proteksi Halaman: Hanya Admin yang bisa masuk
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
     header("Location: ../auth/login.php"); 
     exit;
 }
 
-// 2. PERBAIKAN PATH KONEKSI
-// Menggunakan ../config/koneksi.php karena folder 'koneksi' sudah diganti menjadi 'config'
 require_once '../config/koneksi.php';
 
-// 3. Ambil Data Sanksi
 try {
     $sql = "SELECT s.*, pm.nama, pm.no_identitas,
             (SELECT COUNT(*) FROM peminjaman p WHERE p.id_peminjam = pm.id_peminjam AND p.status_keterlambatan = 'Terlambat') as total_terlambat
@@ -41,11 +37,10 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
+  <link rel="stylesheet" href="../assets/css/custom.css">
 </head>
 <body class="admin" data-peran="admin">
   <div class="admin-shell">
-    
-    <!-- SIDEBAR -->
     <aside class="sidebar">
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Buka atau tutup menu">
       <div class="sidebar-header">
@@ -61,17 +56,15 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
         <a href="dashboard.php">Dashboard</a>
         <a href="unit.php">Unit Go-bike</a>
         <a href="peminjaman.php">Peminjaman</a>
+        <a href="pengembalian.php">Pengembalian</a>
         <a href="sanksi.php" class="on">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
-        <a href="data_peminjaman.php">Data Peminjam</a>
       </nav>
       
-      <!-- Logout Memanggil Modal -->
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
     </aside>
 
-    <!-- KONTEN UTAMA -->
     <main class="main">
       <header class="topbar-a">
         <div>
@@ -104,7 +97,6 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                     $format_mulai = date('d', $tgl_mulai) . ' ' . $bulan_indo[(int)date('m', $tgl_mulai)];
                     $format_selesai = date('d', $tgl_selesai) . ' ' . $bulan_indo[(int)date('m', $tgl_selesai)];
                     
-                    // tgl_selesai bertipe DATE: masih suspen sampai hari terakhir (inklusif)
                     $is_aktif = ($tgl_selesai >= strtotime(date('Y-m-d')));
                     $is_permanen = ($row['jenis_tanggungan'] === 'Suspen permanen');
                     $status_class = $is_aktif ? 'chip-bad' : 'chip-ok';
@@ -138,9 +130,6 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
     </main>
   </div>
 
-  <!-- ========================================== -->
-  <!-- MODAL POP-UP LOGOUT                        -->
-  <!-- ========================================== -->
   <div class="modal-overlay" id="logoutModal">
       <div class="modal-content">
           <div class="modal-icon">
@@ -159,7 +148,6 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
       </div>
   </div>
 
-  <!-- JAVASCRIPT EKSTERNAL -->
   <script src="../assets/js/common.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
 </body>

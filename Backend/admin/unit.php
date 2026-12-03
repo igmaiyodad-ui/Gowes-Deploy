@@ -15,10 +15,12 @@ if (!function_exists('labelKondisi')) {
     function labelKondisi($ban, $rem, $rantai, $rangka): array
     {
         $rata = ($ban + $rem + $rantai + $rangka) / 4;
-        if ($rata >= 4)
+        if ($rata >= 4) {
             return ['Baik', 'chip-ok'];
-        if ($rata >= 2.5)
+        }
+        if ($rata >= 2.5) {
             return ['Perlu perawatan', 'chip-warn'];
+        }
         return ['Rusak', 'chip-bad'];
     }
 }
@@ -73,9 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'tambah_
                               VALUES (:shelter, :admin, :kode, :status)");
         $ins->execute([
             ':shelter' => $id_shelter,
-            ':admin' => $id_admin,
-            ':kode' => $kode,
-            ':status' => $status,
+            ':admin'   => $id_admin,
+            ':kode'    => $kode,
+            ':status'  => $status,
         ]);
 
         header("Location: unit.php?added=" . urlencode($kode));
@@ -199,86 +201,8 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
     <link rel="stylesheet" href="../assets/css/panel.css">
     <link rel="stylesheet" href="../assets/css/loader.css">
     <link rel="stylesheet" href="../assets/css/cetak_qr.css">
-
-    <style>
-        /* ========================================= */
-        /* CSS OVERRIDE KHUSUS MOBILE (RESPONSIVE)   */
-        /* ========================================= */
-        @media (max-width: 768px) {
-
-            /* 1. Header halaman */
-            .topbar-a {
-                flex-direction: column !important;
-                align-items: flex-start !important;
-                gap: 12px !important;
-            }
-
-            /* 2. Header panel: judul di atas, tombol di bawah */
-            .panel-head {
-                display: flex !important;
-                flex-direction: column !important;
-                align-items: stretch !important;
-                gap: 14px !important;
-                height: auto !important;
-                min-height: 0 !important;
-                overflow: visible !important;
-                padding-bottom: 16px !important;
-            }
-
-            /* 3. Grup tombol: sejajar 50:50 */
-            .panel-head>div {
-                display: flex !important;
-                flex-direction: row !important;
-                align-items: stretch !important;
-                width: 100% !important;
-                height: auto !important;
-                gap: 10px !important;
-            }
-
-            /* 4. Tombol: teks rata tengah, tinggi mengikuti isi */
-            .panel-head .btn-sm {
-                flex: 1 1 0 !important;
-                min-width: 0 !important;
-                height: auto !important;
-                min-height: 44px !important;
-                margin: 0 !important;
-                padding: 10px 12px !important;
-                box-sizing: border-box !important;
-                display: inline-flex !important;
-                align-items: center !important;
-                justify-content: center !important;
-                gap: 6px !important;
-                line-height: 1.2 !important;
-                font-size: 13px !important;
-                white-space: nowrap !important;
-                text-align: center !important;
-            }
-
-            /* 5. Tabel bisa digeser ke samping */
-            .table-responsive,
-            .table-wrap {
-                width: 100% !important;
-                overflow-x: auto !important;
-                -webkit-overflow-scrolling: touch;
-                border-radius: 8px;
-                margin-top: 4px;
-            }
-
-            .tbl {
-                min-width: 650px !important;
-            }
-
-            .tbl th,
-            .tbl td {
-                white-space: nowrap;
-            }
-
-            /* 6. Padding panel */
-            .panel {
-                padding: 16px !important;
-            }
-        }
-    </style>
+    <!-- TAMBAHAN LINK CSS CUSTOM -->
+    <link rel="stylesheet" href="../assets/css/custom.css">
 </head>
 
 <body class="admin" data-peran="admin" data-open-qr="<?= $added !== '' ? '1' : '0' ?>">
@@ -300,10 +224,10 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                 <a href="dashboard.php">Dashboard</a>
                 <a href="unit.php" class="on">Unit Go-bike</a>
                 <a href="peminjaman.php">Peminjaman</a>
+                <a href="pengembalian.php">Pengembalian</a>
                 <a href="sanksi.php">Sanksi</a>
                 <a href="laporan.php">Laporan Kondisi</a>
                 <a href="riwayat.php">Riwayat Peminjaman</a>
-                <a href="data_peminjaman.php">Data Peminjam</a>
             </nav>
             <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
         </aside>
@@ -324,8 +248,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                 $iconOk = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.7 2.7L16 9.5"/></svg>';
                 $iconErr = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16.5h.01"/></svg>';
                 ?>
-                <div class="flash flash-<?= htmlspecialchars($flashType) ?>" role="status" id="flashMsg"
-                    style="margin-bottom: 20px;">
+                <div class="flash flash-<?= htmlspecialchars($flashType) ?>" role="status" id="flashMsg" style="margin-bottom: 20px;">
                     <span class="flash-icon"><?= $flashType === 'error' ? $iconErr : $iconOk ?></span>
                     <span class="flash-text">
                         <?php if ($flash): ?>
@@ -335,8 +258,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                             <small>QR code sudah dibuat otomatis dan siap dicetak.</small>
                         <?php endif; ?>
                     </span>
-                    <button type="button" class="flash-close" onclick="closeFlash()"
-                        aria-label="Tutup pesan">&times;</button>
+                    <button type="button" class="flash-close" onclick="closeFlash()" aria-label="Tutup pesan">&times;</button>
                 </div>
             <?php endif; ?>
 
@@ -344,10 +266,8 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                 <div class="panel-head">
                     <h2 style="margin: 0;">Daftar Unit</h2>
                     <div>
-                        <button class="btn-sm" onclick="openQrModal()" style="cursor: pointer; border: none;">🖨️ Lihat
-                        QR</button>
-                        <button type="button" class="btn-sm solid" onclick="openTambahModal()"
-                            style="cursor: pointer; border: none;">+ Tambah unit</button>
+                        <button class="btn-sm" onclick="openQrModal()" style="cursor: pointer; border: none;">🖨️ Lihat QR</button>
+                        <button type="button" class="btn-sm solid" onclick="openTambahModal()" style="cursor: pointer; border: none;">+ Tambah unit</button>
                     </div>
                 </div>
 
@@ -389,17 +309,19 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                                         <td><span class="chip <?= $kondisi_class ?>"><?= $kondisi_text ?></span></td>
                                         <td>
                                             <button type="button" class="btn-sm" style="cursor: pointer; border: none;"
-                                                onclick="openUbahModal(this)" data-id="<?= (int) $row['id_sepeda'] ?>"
+                                                onclick="openUbahModal(this)" 
+                                                data-id="<?= (int) $row['id_sepeda'] ?>"
                                                 data-kode="<?= htmlspecialchars($row['kode_qr']) ?>"
                                                 data-shelter="<?= (int) $row['id_shelter'] ?>"
-                                                data-status="<?= htmlspecialchars($status_now) ?>">Ubah</button>
+                                                data-status="<?= htmlspecialchars($status_now) ?>">
+                                                Ubah
+                                            </button>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="5" style="text-align:center; padding: 20px;">Belum ada data unit sepeda.
-                                    </td>
+                                    <td colspan="5" style="text-align:center; padding: 20px;">Belum ada data unit sepeda.</td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>
@@ -413,8 +335,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
     <div class="modal-overlay" id="tambahModal">
         <div class="modal-content" style="max-width: 440px; width: 90%; text-align: left;">
             <h2 style="margin-bottom: 6px;">Tambah Unit Go-bike</h2>
-            <p style="font-size: 14px; color: #64748b; margin-bottom: 18px;">QR code akan dibuat otomatis setelah unit
-                disimpan.</p>
+            <p style="font-size: 14px; color: #64748b; margin-bottom: 18px;">QR code akan dibuat otomatis setelah unit disimpan.</p>
 
             <form method="post" action="unit.php" autocomplete="off">
                 <input type="hidden" name="aksi" value="tambah_unit">
@@ -457,8 +378,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
     <div class="modal-overlay" id="ubahModal">
         <div class="modal-content" style="max-width: 440px; width: 90%; text-align: left;">
             <h2 style="margin-bottom: 6px;">Ubah Unit Go-bike</h2>
-            <p style="font-size: 14px; color: #64748b; margin-bottom: 18px;">Perbarui shelter dan status ketersediaan
-                unit.</p>
+            <p style="font-size: 14px; color: #64748b; margin-bottom: 18px;">Perbarui shelter dan status ketersediaan unit.</p>
 
             <form method="post" action="unit.php" autocomplete="off">
                 <input type="hidden" name="aksi" value="ubah_unit">
@@ -495,8 +415,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
 
                 <div class="modal-actions" style="margin-top: 22px;">
                     <button type="button" class="btn-cancel" onclick="closeUbahModal()">Batal</button>
-                    <button type="submit" class="btn-confirm" style="background: var(--primary);">Simpan
-                        perubahan</button>
+                    <button type="submit" class="btn-confirm" style="background: var(--primary);">Simpan perubahan</button>
                 </div>
             </form>
         </div>
@@ -506,16 +425,14 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
     <div class="modal-overlay" id="qrModal">
         <div class="modal-content modal-content-qr" style="max-width: 800px; width: 90%;">
             <h2 style="text-align: center; margin-bottom: 10px;">QR Code Sepeda</h2>
-            <p style="text-align: center; font-size: 14px; color: #64748b; margin-bottom: 20px;">Cetak dan tempelkan
-                pada unit yang sesuai.</p>
+            <p style="text-align: center; font-size: 14px; color: #64748b; margin-bottom: 20px;">Cetak dan tempelkan pada unit yang sesuai.</p>
 
             <div class="qr-grid">
                 <?php foreach ($units as $row):
                     $qrData = $baseUrl . '/mahasiswa/hasil_scan.php?qr=' . urlencode($row['kode_qr']);
                     ?>
                     <div class="qr-card <?= $row['kode_qr'] === $added ? 'qr-card-new' : '' ?>">
-                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=<?= urlencode($qrData) ?>"
-                            alt="QR <?= htmlspecialchars($row['kode_qr']) ?>">
+                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=<?= urlencode($qrData) ?>" alt="QR <?= htmlspecialchars($row['kode_qr']) ?>">
                         <div class="qr-title"><?= htmlspecialchars($row['kode_qr']) ?></div>
                         <div class="qr-sub"><?= htmlspecialchars($row['nama_shelter']) ?></div>
                     </div>
@@ -524,8 +441,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
 
             <div class="modal-actions" style="margin-top: 25px;">
                 <button type="button" class="btn-cancel btn-close-modal" onclick="closeQrModal()">Tutup</button>
-                <button type="button" class="btn-confirm btn-print" onclick="printQrCodes()"
-                    style="background: var(--primary);">Cetak QR</button>
+                <button type="button" class="btn-confirm btn-print" onclick="printQrCodes()" style="background: var(--primary);">Cetak QR</button>
             </div>
         </div>
     </div>
@@ -534,22 +450,17 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
     <div class="modal-overlay" id="logoutModal">
         <div class="modal-content" style="text-align: center;">
             <div style="display: flex; justify-content: center; margin-bottom: 16px;">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="#ef4444"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 48px; height: 48px;">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 48px; height: 48px;">
                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                     <polyline points="16 17 21 12 16 7"></polyline>
                     <line x1="21" y1="12" x2="9" y2="12"></line>
                 </svg>
             </div>
             <h2 style="font-size: 20px; font-weight: 700; margin-bottom: 8px; color: #1e293b;">Konfirmasi Keluar</h2>
-            <p style="font-size: 14px; color: #64748b; line-height: 1.5; margin-bottom: 24px;">Apakah Anda yakin ingin
-                keluar dari akun ini? Anda harus login kembali untuk mengakses halaman admin.</p>
+            <p style="font-size: 14px; color: #64748b; line-height: 1.5; margin-bottom: 24px;">Apakah Anda yakin ingin keluar dari akun ini? Anda harus login kembali untuk mengakses halaman admin.</p>
             <div class="modal-actions" style="display: flex; gap: 12px;">
-                <button type="button" class="btn-cancel" onclick="closeLogoutModal()"
-                    style="flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #475569; font-weight: 600; cursor: pointer;">Batal</button>
-                <a href="../auth/login.php?logout=true" class="btn-confirm"
-                    style="flex: 1; padding: 12px; border-radius: 8px; background: #ef4444; color: white; font-weight: 600; text-decoration: none; text-align: center;">Ya,
-                    Keluar</a>
+                <button type="button" class="btn-cancel" onclick="closeLogoutModal()" style="flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #475569; font-weight: 600; cursor: pointer;">Batal</button>
+                <a href="../auth/login.php?logout=true" class="btn-confirm" style="flex: 1; padding: 12px; border-radius: 8px; background: #ef4444; color: white; font-weight: 600; text-decoration: none; text-align: center;">Ya, Keluar</a>
             </div>
         </div>
     </div>
@@ -559,4 +470,4 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
     <script src="../assets/js/cetak_qr.js"></script>
 </body>
 
-</html>
+</html> 
