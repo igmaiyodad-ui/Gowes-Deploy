@@ -1,0 +1,50 @@
+/* GRAFIK dashboard (petugas, admin, superadmin) — dipakai bersama assets/js/grafik.js */
+.stat-panel { margin-top: 20px; }
+.stat-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.stat-head > div:first-child { flex: 1 1 320px; min-width: 0; }
+.stat-panel h2 { font-size: 18px; font-weight: 700; margin: 0 0 4px; }
+.stat-head p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+/* Tombol periode */
+.periode { display: inline-flex; padding: 4px; gap: 2px; background: var(--tint); border-radius: 12px; flex-shrink: 0; }
+.periode button { border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--primary); padding: 8px 16px; border-radius: 9px; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+.periode button:hover { background: rgba(255, 255, 255, .55); }
+.periode button.on { background: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(58, 50, 165, .3); }
+.periode button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Ringkasan angka */
+.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+.kpi { background: #fff; border: 1px solid var(--tint); border-radius: 14px; padding: 12px 16px; min-width: 0; }
+.kpi .kk { font-size: 12px; color: var(--muted); }
+.kpi .kv { font-size: 24px; font-weight: 800; color: var(--primary); line-height: 1.2; margin-top: 2px; }
+.kpi .ks { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Kartu grafik */
+.chart-card { background: #f8f8fc; border: 1px solid var(--tint); border-radius: 16px; padding: 14px 18px 12px; box-shadow: 0 2px 6px rgba(58, 50, 165, .12); min-width: 0; }
+.chart-card h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--primary); }
+.chart-card .sub { margin: 2px 0 10px; font-size: 12px; color: var(--muted); }
+.chart-box { position: relative; width: 100%; }
+.chart-box.tall { height: 300px; }
+.chart-box.mid { height: 290px; }
+.chart-box.bars { height: 380px; }
+.chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.chart-card + .chart-card.full { margin-top: 14px; }
+
+
+/* Grafik unit: bisa di-scroll bila unit banyak (tinggi kotak = .bars, isi mengikuti jumlah unit) */
+.chart-box.scroll { overflow-y: auto; overflow-x: hidden; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #b9b6ea transparent; }
+.chart-box.scroll::-webkit-scrollbar { width: 6px; }
+.chart-box.scroll::-webkit-scrollbar-thumb { background: #b9b6ea; border-radius: 6px; }
+.chart-inner { position: relative; width: 100%; height: 100%; }
+
+@media (max-width: 991px) {
+  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 767px) {
+  .chart-row { grid-template-columns: 1fr; }
+  .chart-box.tall { height: 260px; }
+  .chart-box.bars { height: 340px; }
+  .periode { width: 100%; }
+  .periode button { flex: 1; padding: 8px 6px; }
+  .kpi .kv { font-size: 20px; }
+}
