@@ -1,9 +1,5 @@
 <?php
 session_start();
-
-// ==========================================
-// 1. KONEKSI DATABASE & PROTEKSI HALAMAN
-// ==========================================
 require_once '../config/koneksi.php';
 
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'superadmin') {
@@ -13,14 +9,10 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'superadmin') {
 
 $nama_admin = isset($_SESSION['nama']) ? $_SESSION['nama'] : 'Super Admin';
 
-// ==========================================
-// 2. PARAMETER FILTER, PENCARIAN & EKSPOR
-// ==========================================
-$search = isset($_GET['cari']) ? trim($_GET['cari']) : '';
+// ---------- Filter params ----------
+$search = isset($_GET['search']) ? trim($_GET['search']) : (isset($_GET['cari']) ? trim($_GET['cari']) : '');
 $filter_status = isset($_GET['status']) ? trim($_GET['status']) : '';
-if (!in_array($filter_status, ['tepat', 'terlambat'], true)) {
-  $filter_status = '';
-}
+if (!in_array($filter_status, ['tepat', 'terlambat'], true)) $filter_status = '';
 
 function parseRentang($v) {
   return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $v) ? $v : '';
@@ -39,9 +31,7 @@ $label_status = [
   'terlambat' => 'Terlambat',
 ];
 
-// ==========================================
-// 3. QUERY DATA RIWAYAT PEMINJAMAN
-// ==========================================
+// ---------- Query ----------
 try {
   $where_clauses = ["pm.waktu_kembali IS NOT NULL"];
   $params = [];
@@ -50,7 +40,6 @@ try {
     $where_clauses[] = "(p.no_identitas ILIKE :search OR p.nama ILIKE :search OR sp.kode_qr ILIKE :search)";
     $params[':search'] = "%$search%";
   }
-
   if ($dari !== '') {
     $where_clauses[] = "pm.waktu_kembali >= :dari";
     $params[':dari'] = str_replace('T', ' ', $dari) . ':00';
@@ -62,34 +51,34 @@ try {
     $params[':sampai'] = $dt->format('Y-m-d H:i:s');
   }
 
-  $sql = "SELECT 
-                pm.id_peminjaman,
-                p.no_identitas,
-                p.nama,
-                p.no_telp,
-                p.jurusan,
-                sp.kode_qr,
-                sh.nama_shelter,
-                pm.waktu_mulai,
-                pm.batas_kembali,
-                pm.waktu_kembali,
-                pm.durasi_pinjam,
-                pm.status_keterlambatan
-            FROM peminjaman pm
-            JOIN peminjam p ON pm.id_peminjam = p.id_peminjam
-            JOIN sepeda sp ON pm.id_sepeda = sp.id_sepeda
-            JOIN shelter sh ON sp.id_shelter = sh.id_shelter
-            WHERE " . implode(" AND ", $where_clauses) . "
-            ORDER BY pm.waktu_kembali DESC";
+  $sql = "SELECT
+            pm.id_peminjaman,
+            p.no_identitas,
+            p.nama,
+            p.no_telp,
+            p.jurusan,
+            sp.kode_qr,
+            sh.nama_shelter,
+            pm.waktu_mulai,
+            pm.batas_kembali,
+            pm.waktu_kembali,
+            pm.durasi_pinjam,
+            pm.status_keterlambatan
+          FROM peminjaman pm
+          JOIN peminjam p ON pm.id_peminjam = p.id_peminjam
+          JOIN sepeda sp ON pm.id_sepeda = sp.id_sepeda
+          JOIN shelter sh ON sp.id_shelter = sh.id_shelter
+          WHERE " . implode(" AND ", $where_clauses) . "
+          ORDER BY pm.waktu_kembali DESC";
 
   $stmt = $pdo->prepare($sql);
   $stmt->execute($params);
   $riwayat = $stmt->fetchAll();
-
 } catch (PDOException $e) {
   die("Error Database: " . $e->getMessage());
 }
 
+// ---------- Helper ----------
 function cekStatusRiwayat($row) {
   if (!empty($row['status_keterlambatan'])) {
     return ($row['status_keterlambatan'] === 'Terlambat') ? 'terlambat' : 'tepat';
@@ -107,9 +96,7 @@ if ($filter_status !== '') {
 }
 
 function hitungDurasiTeks($row) {
-  if (!empty($row['durasi_pinjam'])) {
-    return (int) $row['durasi_pinjam'] . ' jam';
-  }
+  if (!empty($row['durasi_pinjam'])) return (int) $row['durasi_pinjam'] . ' jam';
   if (empty($row['waktu_mulai']) || empty($row['waktu_kembali'])) return '0 jam';
   $d = (new DateTime($row['waktu_mulai']))->diff(new DateTime($row['waktu_kembali']));
   $jam = ($d->days * 24) + $d->h;
@@ -118,10 +105,7 @@ function hitungDurasiTeks($row) {
 
 function formatWaktuTabel($dateString, $durasiTeks) {
   if (!$dateString) return '-';
-  $bulan = [
-    1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
-  ];
+  $bulan = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   $date = new DateTime($dateString);
   return (int) $date->format('j') . ' ' . $bulan[(int) $date->format('n')] . ' ' . $date->format('Y')
     . ' - ' . $durasiTeks . ' ' . $date->format('H.i') . ' WIB';
@@ -129,69 +113,85 @@ function formatWaktuTabel($dateString, $durasiTeks) {
 
 function formatTanggalWaktuDetail($dateString) {
   if (!$dateString) return '-';
-  $date = new DateTime($dateString);
-  return $date->format('d/m/Y H.i');
+  return (new DateTime($dateString))->format('d/m/Y H.i');
 }
 
-// ==========================================
-// 4. EKSPOR DATA (CSV / EXCEL)
-// ==========================================
-if (isset($_GET['export']) && in_array($_GET['export'], ['csv', 'excel'], true)) {
-  $ext = $_GET['export'] === 'excel' ? 'xls' : 'csv';
-  $filename = 'riwayat_peminjaman_' . date('Ymd_His') . '.' . $ext;
+// ---------- Ringkasan filter aktif untuk ekspor ----------
+$info_filter = [];
+if ($label_rentang !== '') $info_filter[] = 'Waktu: ' . $label_rentang;
+if ($filter_status !== '') $info_filter[] = 'Status: ' . ($filter_status === 'terlambat' ? 'Terlambat' : 'Tepat Waktu');
+if ($search !== '') $info_filter[] = 'Pencarian: ' . $search;
 
-  if ($_GET['export'] === 'excel') {
-    header('Content-Type: application/vnd.ms-excel; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . $filename . '"');
-    echo "<table border='1'><tr>
-            <th>Nomor Identitas</th>
-            <th>Nama</th>
-            <th>Unit</th>
-            <th>Waktu Mulai</th>
-            <th>Waktu Kembali</th>
-            <th>Status</th>
-          </tr>";
-    foreach ($riwayat as $row) {
-      $durasiTeks = hitungDurasiTeks($row);
-      $statusTeks = (cekStatusRiwayat($row) === 'terlambat') ? 'Terlambat' : 'Tepat Waktu';
-      echo "<tr>
-              <td>'" . htmlspecialchars($row['no_identitas']) . "</td>
-              <td>" . htmlspecialchars($row['nama']) . "</td>
-              <td>'" . htmlspecialchars($row['kode_qr']) . "</td>
-              <td>" . htmlspecialchars(formatWaktuTabel($row['waktu_mulai'], $durasiTeks)) . "</td>
-              <td>" . htmlspecialchars(formatWaktuTabel($row['waktu_kembali'], $durasiTeks)) . "</td>
-              <td>" . htmlspecialchars($statusTeks) . "</td>
-            </tr>";
-    }
-    echo "</table>";
-    exit;
-  } else {
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . $filename . '"');
+// ---------- Ekspor (xls / csv / pdf) ----------
+if (isset($_GET['export'])) {
+  if (ob_get_length()) ob_end_clean();
+  $tipe = in_array($_GET['export'], ['csv', 'pdf'], true) ? $_GET['export'] : 'xls';
+  $filename = "Riwayat_Peminjaman_GOWES_" . date('Ymd_His') . "." . $tipe;
+
+  if ($tipe === 'csv') {
+    header("Content-Type: text/csv; charset=utf-8");
+    header("Content-Disposition: attachment; filename=\"$filename\"");
+    header("Pragma: no-cache");
+    header("Expires: 0");
+    echo "\xEF\xBB\xBF";
     $out = fopen('php://output', 'w');
-    fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-    fputcsv($out, ['Nomor Identitas', 'Nama', 'Unit', 'Waktu Mulai', 'Waktu Kembali', 'Status']);
+    fputcsv($out, ['No', 'Nomor Identitas', 'Nama', 'Unit', 'Waktu Mulai', 'Waktu Kembali', 'Status'], ';', '"', '\\');
+    $no = 1;
     foreach ($riwayat as $row) {
       $durasiTeks = hitungDurasiTeks($row);
       $statusTeks = (cekStatusRiwayat($row) === 'terlambat') ? 'Terlambat' : 'Tepat Waktu';
       fputcsv($out, [
-        $row['no_identitas'],
+        $no++,
+        '="' . $row['no_identitas'] . '"',
         $row['nama'],
         $row['kode_qr'],
         formatWaktuTabel($row['waktu_mulai'], $durasiTeks),
         formatWaktuTabel($row['waktu_kembali'], $durasiTeks),
         $statusTeks,
-      ]);
+      ], ';', '"', '\\');
     }
     fclose($out);
     exit;
   }
-}
 
-$exportBaseParams = $_GET;
-unset($exportBaseParams['export']);
-$queryStr = http_build_query($exportBaseParams);
-$prefixExport = $queryStr !== '' ? ('?' . $queryStr . '&export=') : '?export=';
+  if ($tipe === 'pdf') {
+    header("Content-Type: text/html; charset=utf-8");
+    echo "<!doctype html><html lang='id'><head><meta charset='utf-8'><title>Riwayat Peminjaman GOWES</title>";
+    echo "<style>@page{size:A4 landscape;margin:14mm}body{font-family:Arial,sans-serif;color:#1e293b;font-size:12px}h2{text-align:center;margin:0 0 4px}p{text-align:center;margin:2px 0;color:#475569}table{border-collapse:collapse;width:100%;margin-top:14px}th{background:#3b2fa6;color:#fff;border:1px solid #334155;padding:8px;text-align:center}td{border:1px solid #cbd5e1;padding:6px 8px}.c{text-align:center}thead{display:table-header-group}tr{page-break-inside:avoid}</style></head><body onload='window.print()'>";
+    echo "<h2>LAPORAN RIWAYAT PEMINJAMAN GOWES</h2>";
+    echo "<p>Dicetak pada: " . date('d/m/Y H:i') . " WIB</p>";
+    if ($info_filter) echo "<p>" . htmlspecialchars(implode(' | ', $info_filter)) . "</p>";
+    echo "<table><thead><tr><th>No</th><th>Nomor Identitas</th><th>Nama</th><th>Unit</th><th>Waktu Mulai</th><th>Waktu Kembali</th><th>Status</th></tr></thead><tbody>";
+    $no = 1;
+    foreach ($riwayat as $row) {
+      $durasiTeks = hitungDurasiTeks($row);
+      $statusTeks = (cekStatusRiwayat($row) === 'terlambat') ? 'Terlambat' : 'Tepat Waktu';
+      echo "<tr><td class='c'>" . $no++ . "</td><td class='c'>" . htmlspecialchars($row['no_identitas']) . "</td><td>" . htmlspecialchars($row['nama']) . "</td><td class='c'>" . htmlspecialchars($row['kode_qr']) . "</td><td>" . formatWaktuTabel($row['waktu_mulai'], $durasiTeks) . "</td><td>" . formatWaktuTabel($row['waktu_kembali'], $durasiTeks) . "</td><td class='c'>" . $statusTeks . "</td></tr>";
+    }
+    if (!$riwayat) echo "<tr><td colspan='7' class='c'>Tidak ada data.</td></tr>";
+    echo "</tbody></table></body></html>";
+    exit;
+  }
+
+  header("Content-Type: application/vnd.ms-excel; charset=utf-8");
+  header("Content-Disposition: attachment; filename=\"$filename\"");
+  header("Pragma: no-cache");
+  header("Expires: 0");
+  echo "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel' xmlns='http://www.w3.org/TR/REC-html40'>";
+  echo "<head><meta http-equiv='Content-type' content='text/html;charset=utf-8' /><style>table{border-collapse:collapse;font-family:sans-serif;width:100%;}th{background-color:#3b2fa6;color:#ffffff;border:1px solid #334155;padding:10px;text-align:center;}td{border:1px solid #cbd5e1;padding:8px;text-align:left;}.text-center{text-align:center;}.text-bold{font-weight:bold;}</style></head><body>";
+  echo "<h3 style='text-align:center;'>LAPORAN RIWAYAT PEMINJAMAN GOWES</h3>";
+  echo "<p style='text-align:center;'>Dicetak pada: " . date('d/m/Y H:i') . " WIB</p>";
+  foreach ($info_filter as $inf) echo "<p style='text-align:center;'>Filter " . htmlspecialchars($inf) . "</p>";
+  echo "<table><thead><tr><th>No</th><th>Nomor Identitas</th><th>Nama</th><th>Unit</th><th>Waktu Mulai</th><th>Waktu Kembali</th><th>Status</th></tr></thead><tbody>";
+  $no = 1;
+  foreach ($riwayat as $row) {
+    $durasiTeks = hitungDurasiTeks($row);
+    $statusTeks = (cekStatusRiwayat($row) === 'terlambat') ? 'Terlambat' : 'Tepat Waktu';
+    echo "<tr><td class='text-center'>" . $no++ . "</td><td class='text-center text-bold'>&nbsp;" . htmlspecialchars($row['no_identitas']) . "</td><td>" . htmlspecialchars($row['nama']) . "</td><td class='text-center'>" . htmlspecialchars($row['kode_qr']) . "</td><td>" . formatWaktuTabel($row['waktu_mulai'], $durasiTeks) . "</td><td>" . formatWaktuTabel($row['waktu_kembali'], $durasiTeks) . "</td><td class='text-center'>" . $statusTeks . "</td></tr>";
+  }
+  echo "</tbody></table></body></html>";
+  exit;
+}
 ?>
 <!doctype html>
 <html lang="id">
@@ -201,37 +201,28 @@ $prefixExport = $queryStr !== '' ? ('?' . $queryStr . '&export=') : '?export=';
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Riwayat Peminjaman · GOWES</title>
   <link rel="icon" href="../img/logo.png">
-
   <link rel="stylesheet" href="../assets/css/fonts.css">
   <link rel="stylesheet" href="../assets/css/tokens.css">
   <link rel="stylesheet" href="../assets/css/base.css">
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
 </head>
 
 <body class="admin" data-peran="superadmin">
-
   <div class="admin-shell">
-    <!-- ===== SIDEBAR ===== -->
     <aside class="sidebar">
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Buka atau tutup menu">
-
       <div class="sidebar-header">
         <div>
           <a class="logo" href="dashboard.php"><img src="../img/logo-white.png" alt="GOWES"></a>
           <div class="role">Super Admin</div>
         </div>
-
         <label class="hamburger" for="nav-toggle" aria-label="Buka menu">
-          <span></span>
-          <span></span>
-          <span></span>
+          <span></span><span></span><span></span>
         </label>
       </div>
-
       <nav class="menu" aria-label="Menu Super Admin">
         <a href="dashboard.php">Dashboard</a>
         <a href="unit.php">Unit Go-bike</a>
@@ -245,7 +236,6 @@ $prefixExport = $queryStr !== '' ? ('?' . $queryStr . '&export=') : '?export=';
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
     </aside>
 
-    <!-- ===== KONTEN UTAMA ===== -->
     <main class="main">
       <header class="topbar-a">
         <div>
@@ -255,68 +245,126 @@ $prefixExport = $queryStr !== '' ? ('?' . $queryStr . '&export=') : '?export=';
         <span class="pill">Super Admin</span>
       </header>
 
-      <section class="panel riwayat">
-        <div class="panel-head-tools">
+      <section class="panel">
+        <div class="panel-head">
           <h2>Data Riwayat</h2>
-
-          <div class="toolbar-group">
-            <form method="GET" action="" class="toolbar-form" id="filterForm">
+          <div class="tools">
+            <!-- display:contents: isi form ikut tata letak .tools -->
+            <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="status" id="statusInput" value="<?= htmlspecialchars($filter_status) ?>">
               <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- Filter Status -->
-              <div class="dd" id="ddFilter">
-                <button type="button" class="tool-btn <?= $filter_status !== '' ? 'active' : '' ?>" title="Filter status: <?= htmlspecialchars($label_status[$filter_status]) ?>" aria-label="Filter status" aria-haspopup="true">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line>
-                  </svg>
-                </button>
-                <div class="dd-menu" style="left: 0; right: auto;">
-                  <div class="dd-title">Status pengembalian</div>
-                  <?php foreach ($label_status as $val => $teks): ?>
-                    <button type="button" data-status="<?= $val ?>" class="<?= $filter_status === $val ? 'sel' : '' ?>"><?= $teks ?></button>
-                  <?php endforeach; ?>
-                </div>
-              </div>
-
-              <!-- Filter Tanggal & Jam -->
-              <div class="calendar-btn-wrap <?= ($dari !== '' || $sampai !== '') ? 'has-date' : '' ?>" id="calendarBtn" title="<?= ($dari !== '' || $sampai !== '') ? 'Rentang: ' . htmlspecialchars($label_rentang) : 'Filter rentang tanggal & jam' ?>">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>
+              <!-- CARI (Enter untuk mencari) -->
+              <label class="tool-search">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
+                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <circle cx="9" cy="9" r="5.5" />
+                  <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
-                <input type="text" id="waktuPicker" readonly aria-label="Filter rentang tanggal & jam">
-              </div>
+                <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama"
+                  aria-label="Cari NIM atau Nama" value="<?= htmlspecialchars($search) ?>">
+              </label>
+              <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
-              <!-- Kotak Pencarian -->
-              <div class="search-box">
-                <input type="search" name="cari" placeholder="Cari NIM / Nama" value="<?= htmlspecialchars($search) ?>">
-                <button type="submit">Cari</button>
+              <!-- FILTER -->
+              <div class="fx-wrap" id="fxWrap">
+                <button type="button" class="btn-sm solid filter-btn" id="fxBtn" aria-expanded="false"
+                  aria-controls="fxPanel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+                  </svg>
+                  Filter <span class="fp-badge" id="fxBadge" hidden>0</span>
+                </button>
+
+                <div class="fx-backdrop" id="fxBackdrop" hidden></div>
+
+                <div class="fx-panel" id="fxPanel" role="dialog" aria-label="Filter riwayat" hidden>
+                  <div class="fx-head">
+                    <strong>Filter</strong>
+                    <button type="button" class="fx-x" id="fxClose" aria-label="Tutup">&times;</button>
+                  </div>
+
+                  <div class="fx-body">
+                    <section class="fx-sec">
+                      <h3>Tanggal kembali</h3>
+                      <div class="fx-chips" id="fxPreset">
+                        <button type="button" class="fx-chip" data-preset="">Semua</button>
+                        <button type="button" class="fx-chip" data-preset="hari-ini">Hari ini</button>
+                        <button type="button" class="fx-chip" data-preset="kemarin">Kemarin</button>
+                        <button type="button" class="fx-chip" data-preset="7">7 hari</button>
+                        <button type="button" class="fx-chip" data-preset="30">30 hari</button>
+                        <button type="button" class="fx-chip" data-preset="bulan-ini">Bulan ini</button>
+                      </div>
+                      <div class="fx-dates">
+                        <label>Dari <input type="date" id="fxDari"></label>
+                        <span class="fx-dash">–</span>
+                        <label>Sampai <input type="date" id="fxSampai"></label>
+                      </div>
+
+                      <h3 class="fx-sub">Jam</h3>
+                      <div class="fx-chips" id="fxJamPreset">
+                        <button type="button" class="fx-chip" data-jam="00:00-23:59">Seharian</button>
+                        <button type="button" class="fx-chip" data-jam="06:00-11:59">Pagi</button>
+                        <button type="button" class="fx-chip" data-jam="12:00-14:59">Siang</button>
+                        <button type="button" class="fx-chip" data-jam="15:00-17:59">Sore</button>
+                        <button type="button" class="fx-chip" data-jam="18:00-23:59">Malam</button>
+                      </div>
+                      <div class="fx-dates">
+                        <label>Dari jam <input type="time" id="fxJamDari" value="00:00" disabled></label>
+                        <span class="fx-dash">–</span>
+                        <label>Sampai jam <input type="time" id="fxJamSampai" value="23:59" disabled></label>
+                      </div>
+                    </section>
+
+                    <section class="fx-sec">
+                      <h3>Status pengembalian</h3>
+                      <div class="fx-chips" id="fxStatus">
+                        <button type="button" class="fx-chip" data-status="">Semua</button>
+                        <button type="button" class="fx-chip" data-status="tepat">Tepat Waktu</button>
+                        <button type="button" class="fx-chip" data-status="terlambat">Terlambat</button>
+                      </div>
+                    </section>
+                  </div>
+
+                  <div class="fx-foot">
+                    <span class="fx-info" id="fxInfo">Belum ada filter</span>
+                    <button type="button" class="fx-btn ghost" id="fxReset">Atur ulang</button>
+                    <button type="button" class="fx-btn" id="fxApply">Terapkan</button>
+                  </div>
+                </div>
               </div>
             </form>
 
-            <!-- Dropdown Ekspor -->
-            <div class="dd" id="ddExport">
-              <button type="button" class="btn-export" aria-haspopup="true">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                  <polyline points="14 2 14 8 20 8"></polyline>
-                  <line x1="12" y1="18" x2="12" y2="12"></line>
-                  <polyline points="9 15 12 12 15 15"></polyline>
+            <!-- EKSPOR -->
+            <div class="ekspor-wrap">
+              <button type="button" class="btn-sm solid ekspor" data-ekspor-btn aria-haspopup="true"
+                aria-expanded="false">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
+                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <path d="M10 3.5v9M6.5 9.5 10 13l3.5-3.5M4 16h12" />
                 </svg>
                 Ekspor
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;">
-                  <polyline points="6 9 12 15 18 9"></polyline>
+                <svg class="chev" xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"
+                  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <path d="m2 3.5 3 3 3-3" />
                 </svg>
               </button>
-              <div class="dd-menu">
-                <div class="dd-title">Format ekspor</div>
-                <a href="<?= htmlspecialchars($prefixExport . 'excel') ?>">Ekspor Excel (.xls)</a>
-                <a href="<?= htmlspecialchars($prefixExport . 'csv') ?>">Ekspor CSV (.csv)</a>
-              </div>
+              <ul class="filter-menu ekspor-menu" hidden>
+                <li data-fmt="xls">Excel (.xls)</li>
+                <li data-fmt="csv">CSV (.csv)</li>
+                <li data-fmt="pdf">PDF</li>
+              </ul>
             </div>
           </div>
         </div>
+
+        <!-- Chip filter aktif -->
+        <div class="fx-aktif" id="fxAktif" hidden></div>
 
         <div class="table-wrap">
           <table class="tbl">
@@ -351,12 +399,12 @@ $prefixExport = $queryStr !== '' ? ('?' . $queryStr . '&export=') : '?export=';
                   ];
                   ?>
                   <tr>
-                    <td><strong><?= htmlspecialchars($row['no_identitas']) ?></strong></td>
-                    <td><?= htmlspecialchars($row['nama']) ?></td>
-                    <td><span class="chip chip-info"><?= htmlspecialchars($row['kode_qr']) ?></span></td>
-                    <td class="col-waktu"><?= formatWaktuTabel($row['waktu_mulai'], $durasiTeks) ?></td>
-                    <td class="col-waktu"><?= formatWaktuTabel($row['waktu_kembali'], $durasiTeks) ?></td>
-                    <td class="col-info">
+                    <td data-label="Nomor Identitas"><strong><?= htmlspecialchars($row['no_identitas']) ?></strong></td>
+                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td data-label="Unit"><span class="chip chip-info"><?= htmlspecialchars($row['kode_qr']) ?></span></td>
+                    <td data-label="Waktu Mulai" class="col-waktu"><?= formatWaktuTabel($row['waktu_mulai'], $durasiTeks) ?></td>
+                    <td data-label="Waktu Kembali" class="col-waktu"><?= formatWaktuTabel($row['waktu_kembali'], $durasiTeks) ?></td>
+                    <td data-label="" class="col-info">
                       <button type="button" class="btn-detail" data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="bukaDetail(this)">Detail</button>
                     </td>
                   </tr>
@@ -398,7 +446,7 @@ $prefixExport = $queryStr !== '' ? ('?' . $queryStr . '&export=') : '?export=';
     </div>
   </div>
 
-  <!-- MODAL POP-UP LOGOUT -->
+  <!-- MODAL LOGOUT -->
   <div class="modal-overlay" id="logoutModal">
     <div class="modal-content">
       <div class="modal-icon">
@@ -421,161 +469,41 @@ $prefixExport = $queryStr !== '' ? ('?' . $queryStr . '&export=') : '?export=';
   <script src="../assets/js/common.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
   <script src="../assets/js/loader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/id.js"></script>
   <script>
-    // ---------- Rentang tanggal & jam (Flatpickr range) ----------
-    const inputRange = document.getElementById('waktuPicker');
-    const dariInput = document.getElementById('dariInput');
-    const sampaiInput = document.getElementById('sampaiInput');
     const formFilter = document.getElementById('filterForm');
 
-    function pecah(v) {
-      if (!v || v.indexOf('T') < 0) return null;
-      const p = v.split('T');
-      return { tgl: p[0], jam: p[1] };
-    }
+    // ---------- Ekspor ----------
+    (function () {
+      const wrap = document.querySelector('.ekspor-wrap');
+      const btn = wrap.querySelector('[data-ekspor-btn]');
+      const menu = wrap.querySelector('.ekspor-menu');
 
-    const awalDari = pecah(dariInput.value);
-    const awalSampai = pecah(sampaiInput.value);
-    const tglAwal = [];
-    if (awalDari) tglAwal.push(awalDari.tgl);
-    if (awalSampai) tglAwal.push(awalSampai.tgl);
-
-    let fpInst, elJamDari, elJamSampai, elRingkasan;
-
-    function ringkasan(pesanError) {
-      if (pesanError) {
-        elRingkasan.textContent = pesanError;
-        elRingkasan.classList.add('err');
-        return;
+      function buka(b) {
+        menu.hidden = !b;
+        btn.setAttribute('aria-expanded', b ? 'true' : 'false');
       }
-      elRingkasan.classList.remove('err');
-      const d = fpInst.selectedDates;
-      if (!d.length) {
-        elRingkasan.textContent = 'Pilih tanggal mulai dan tanggal selesai';
-        return;
-      }
-      const a = fpInst.formatDate(d[0], 'd M Y');
-      const b = fpInst.formatDate(d[d.length - 1], 'd M Y');
-      elRingkasan.textContent = a + ' ' + elJamDari.value + '  →  ' + b + ' ' + elJamSampai.value;
-    }
 
-    function pilihPreset(p) {
-      const s = new Date();
-      const e = new Date();
-      if (p === 'yesterday') { s.setDate(s.getDate() - 1); e.setDate(e.getDate() - 1); }
-      else if (p === '7') { s.setDate(s.getDate() - 6); }
-      else if (p === 'month') { s.setDate(1); }
-      fpInst.setDate([s, e], true);
-      fpInst.jumpToDate(s);
-      elJamDari.value = '00:00';
-      elJamSampai.value = '23:59';
-      ringkasan();
-    }
-
-    function terapkanRentang() {
-      if (!fpInst.selectedDates.length) fpInst.setDate(new Date(), true);
-      const d = fpInst.selectedDates;
-      const tglA = fpInst.formatDate(d[0], 'Y-m-d');
-      const tglB = fpInst.formatDate(d[d.length - 1], 'Y-m-d');
-      const jamA = elJamDari.value || '00:00';
-      const jamB = elJamSampai.value || '23:59';
-
-      if (tglA === tglB && jamA > jamB) {
-        ringkasan('Jam awal harus lebih kecil dari jam akhir');
-        return;
-      }
-      dariInput.value = tglA + 'T' + jamA;
-      sampaiInput.value = tglB + 'T' + jamB;
-      fpInst.close();
-      formFilter.submit();
-    }
-
-    function hapusRentang() {
-      dariInput.value = '';
-      sampaiInput.value = '';
-      fpInst.clear();
-      fpInst.close();
-      formFilter.submit();
-    }
-
-    flatpickr(inputRange, {
-      mode: 'range',
-      locale: 'id',
-      dateFormat: 'Y-m-d',
-      defaultDate: tglAwal.length ? tglAwal : null,
-      disableMobile: true,
-      animate: true,
-      position: 'auto right',
-      onOpen: function () { document.body.classList.add('fp-open'); },
-      onClose: function () { document.body.classList.remove('fp-open'); },
-      onChange: function () { ringkasan(); },
-      onReady: function (selectedDates, dateStr, instance) {
-        fpInst = instance;
-
-        const panel = document.createElement('div');
-        panel.className = 'fp-extra';
-        panel.innerHTML =
-          '<div class="fp-presets">' +
-          '<button type="button" data-p="today">Hari ini</button>' +
-          '<button type="button" data-p="yesterday">Kemarin</button>' +
-          '<button type="button" data-p="7">7 hari</button>' +
-          '<button type="button" data-p="month">Bulan ini</button>' +
-          '</div>' +
-          '<div class="fp-time">' +
-          '<label>Dari jam<input type="time" id="fpJamDari"></label>' +
-          '<label>Sampai jam<input type="time" id="fpJamSampai"></label>' +
-          '</div>' +
-          '<div class="fp-summary" id="fpSummary"></div>' +
-          '<div class="fp-footer">' +
-          '<button type="button" class="fp-btn-clear">Hapus</button>' +
-          '<button type="button" class="fp-btn-ok">Terapkan</button>' +
-          '</div>';
-        instance.calendarContainer.appendChild(panel);
-
-        elJamDari = panel.querySelector('#fpJamDari');
-        elJamSampai = panel.querySelector('#fpJamSampai');
-        elRingkasan = panel.querySelector('#fpSummary');
-        elJamDari.value = awalDari ? awalDari.jam : '00:00';
-        elJamSampai.value = awalSampai ? awalSampai.jam : '23:59';
-
-        elJamDari.addEventListener('input', function () { ringkasan(); });
-        elJamSampai.addEventListener('input', function () { ringkasan(); });
-        panel.querySelectorAll('.fp-presets button').forEach(function (b) {
-          b.addEventListener('click', function () { pilihPreset(b.dataset.p); });
-        });
-        panel.querySelector('.fp-btn-clear').addEventListener('click', hapusRentang);
-        panel.querySelector('.fp-btn-ok').addEventListener('click', terapkanRentang);
-
-        ringkasan();
-      }
-    });
-
-    // ---------- Dropdown filter & ekspor ----------
-    document.querySelectorAll('.dd').forEach(function (dd) {
-      const trigger = dd.querySelector('.tool-btn, .btn-export');
-      trigger.addEventListener('click', function (e) {
-        e.stopPropagation();
-        document.querySelectorAll('.dd.open').forEach(function (o) {
-          if (o !== dd) o.classList.remove('open');
-        });
-        dd.classList.toggle('open');
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        buka(menu.hidden);
       });
-    });
 
-    document.addEventListener('click', function (e) {
-      if (!e.target.closest('.dd')) {
-        document.querySelectorAll('.dd.open').forEach(function (o) { o.classList.remove('open'); });
-      }
-    });
-
-    document.querySelectorAll('#ddFilter .dd-menu button').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        document.getElementById('statusInput').value = btn.dataset.status;
-        document.getElementById('filterForm').submit();
+      menu.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () {
+          // Ekspor memakai filter yang sedang berlaku (input hidden di form)
+          const p = new URLSearchParams(new FormData(formFilter));
+          Array.from(p.keys()).forEach(function (k) { if (!p.get(k)) p.delete(k); });
+          p.set('export', li.dataset.fmt);
+          const url = '?' + p.toString();
+          buka(false);
+          if (li.dataset.fmt === 'pdf') window.open(url, '_blank');
+          else window.location.href = url;
+        });
       });
-    });
+
+      document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) buka(false); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') buka(false); });
+    })();
 
     // ---------- Modal detail ----------
     const detailModal = document.getElementById('detailModal');
@@ -606,6 +534,227 @@ $prefixExport = $queryStr !== '' ? ('?' . $queryStr . '&export=') : '?export=';
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') tutupDetail();
     });
+
+    // ---------- Filter panel riwayat (adaptasi filter.js) ----------
+    (function () {
+      'use strict';
+      function $(id) { return document.getElementById(id); }
+      function on(el, ev, fn) { if (el) el.addEventListener(ev, fn); }
+
+      function init() {
+        var wrap = $('fxWrap');
+        var btn = $('fxBtn');
+        var panel = $('fxPanel');
+        var back = $('fxBackdrop');
+        if (!wrap || !btn || !panel) return;
+
+        var badge = $('fxBadge');
+        var inDari = $('fxDari'), inSampai = $('fxSampai');
+        var inJamDari = $('fxJamDari'), inJamSampai = $('fxJamSampai');
+        var boxPreset = $('fxPreset'), boxJam = $('fxJamPreset'), boxStatus = $('fxStatus'), boxAktif = $('fxAktif');
+        var info = $('fxInfo');
+
+        var H = {
+          status: $('statusInput'),
+          dari: $('dariInput'),
+          sampai: $('sampaiInput')
+        };
+        function hv(k) { return H[k] ? H[k].value : ''; }
+        function hs(k, v) { if (H[k]) H[k].value = v; }
+
+        var NAMA_STATUS = { tepat: 'Tepat Waktu', terlambat: 'Terlambat' };
+        var JAM_AWAL = '00:00', JAM_AKHIR = '23:59';
+        var draft = {};
+
+        function pad(n) { return (n < 10 ? '0' : '') + n; }
+        function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+        function tgl(v) { return v ? v.split('T')[0] : ''; }
+        function jam(v, def) { return (v && v.indexOf('T') > -1 && v.split('T')[1]) || def; }
+        function rentang(p) {
+          var t = new Date(), a = new Date();
+          if (p === 'hari-ini') return { dari: iso(t), sampai: iso(t) };
+          if (p === 'kemarin') { a.setDate(t.getDate() - 1); return { dari: iso(a), sampai: iso(a) }; }
+          if (p === '7') { a.setDate(t.getDate() - 6); return { dari: iso(a), sampai: iso(t) }; }
+          if (p === '30') { a.setDate(t.getDate() - 29); return { dari: iso(a), sampai: iso(t) }; }
+          if (p === 'bulan-ini') return { dari: iso(new Date(t.getFullYear(), t.getMonth(), 1)), sampai: iso(t) };
+          return { dari: '', sampai: '' };
+        }
+        function cantik(s) {
+          var p = s.split('-');
+          return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+        function titik(j) { return j.replace(':', '.'); }
+        function teksTanggal(n) {
+          var a = n.dari ? cantik(n.dari) + (n.dariJam !== JAM_AWAL ? ' ' + titik(n.dariJam) : '') : '';
+          var b = n.sampai ? cantik(n.sampai) + (n.sampaiJam !== JAM_AKHIR ? ' ' + titik(n.sampaiJam) : '') : '';
+          if (a && b) {
+            if (n.dari === n.sampai) {
+              return (n.dariJam !== JAM_AWAL || n.sampaiJam !== JAM_AKHIR)
+                ? cantik(n.dari) + ', ' + titik(n.dariJam) + '–' + titik(n.sampaiJam)
+                : cantik(n.dari);
+            }
+            return a + ' – ' + b;
+          }
+          if (a) return 'Mulai ' + a;
+          if (b) return 'Sampai ' + b;
+          return '';
+        }
+
+        function terapan() {
+          return {
+            status: hv('status'),
+            dari: tgl(hv('dari')), sampai: tgl(hv('sampai')),
+            dariJam: jam(hv('dari'), JAM_AWAL), sampaiJam: jam(hv('sampai'), JAM_AKHIR)
+          };
+        }
+        function salin() { draft = terapan(); }
+        function jumlah(d) {
+          return (d.status ? 1 : 0) + ((d.dari || d.sampai) ? 1 : 0);
+        }
+        function pesan(teks, err) {
+          if (!info) return;
+          info.textContent = teks;
+          info.classList.toggle('err', !!err);
+        }
+
+        function gambar() {
+          if (boxPreset) boxPreset.querySelectorAll('.fx-chip').forEach(function (c) {
+            var p = c.dataset.preset, r = rentang(p), aktif;
+            if (p === '') aktif = !draft.dari && !draft.sampai;
+            else aktif = r.dari === draft.dari && r.sampai === draft.sampai;
+            c.classList.toggle('on', aktif);
+          });
+          if (boxStatus) boxStatus.querySelectorAll('.fx-chip').forEach(function (c) {
+            c.classList.toggle('on', c.dataset.status === draft.status);
+          });
+
+          if (inDari) { inDari.value = draft.dari; inDari.max = draft.sampai || ''; }
+          if (inSampai) { inSampai.value = draft.sampai; inSampai.min = draft.dari || ''; }
+
+          if (inJamDari) { inJamDari.disabled = !draft.dari; inJamDari.value = draft.dariJam; }
+          if (inJamSampai) { inJamSampai.disabled = !draft.sampai; inJamSampai.value = draft.sampaiJam; }
+          if (boxJam) boxJam.querySelectorAll('.fx-chip').forEach(function (c) {
+            var p = c.dataset.jam.split('-');
+            c.classList.toggle('on', p[0] === draft.dariJam && p[1] === draft.sampaiJam);
+          });
+
+          var n = jumlah(draft);
+          pesan(n ? n + ' filter dipilih' : 'Belum ada filter', false);
+        }
+
+        function buka(b) {
+          panel.hidden = !b;
+          if (back) back.hidden = !b;
+          btn.setAttribute('aria-expanded', b ? 'true' : 'false');
+          if (b) { salin(); gambar(); }
+        }
+
+        function kirim(n) {
+          n = n || {};
+          var dJam = n.dariJam || JAM_AWAL, sJam = n.sampaiJam || JAM_AKHIR;
+          if (n.dari && n.sampai && n.dari === n.sampai && dJam > sJam) {
+            pesan('Jam awal harus lebih kecil dari jam akhir', true);
+            return;
+          }
+          hs('status', n.status || '');
+          hs('dari', n.dari ? n.dari + 'T' + dJam : '');
+          hs('sampai', n.sampai ? n.sampai + 'T' + sJam : '');
+          if (formFilter) formFilter.submit();
+        }
+
+        function renderAktif() {
+          var now = terapan(), n = jumlah(now);
+          btn.classList.toggle('active', n > 0);
+          if (badge) { badge.textContent = n; badge.hidden = n === 0; }
+          if (!boxAktif) return;
+
+          var items = [];
+          if (now.dari || now.sampai) items.push({ t: 'Tanggal: ' + teksTanggal(now), hapus: ['dari', 'sampai', 'dariJam', 'sampaiJam'] });
+          if (now.status) items.push({ t: 'Status: ' + (NAMA_STATUS[now.status] || now.status), hapus: ['status'] });
+
+          boxAktif.innerHTML = '';
+          boxAktif.hidden = items.length === 0;
+          items.forEach(function (it) {
+            var el = document.createElement('span');
+            el.className = 'fx-tag';
+            el.appendChild(document.createTextNode(it.t));
+            var x = document.createElement('button');
+            x.type = 'button';
+            x.setAttribute('aria-label', 'Hapus filter ' + it.t);
+            x.innerHTML = '&times;';
+            x.addEventListener('click', function () {
+              var d = terapan();
+              it.hapus.forEach(function (k) { d[k] = ''; });
+              kirim(d);
+            });
+            el.appendChild(x);
+            boxAktif.appendChild(el);
+          });
+          if (items.length > 1) {
+            var all = document.createElement('button');
+            all.type = 'button';
+            all.className = 'fx-clear';
+            all.textContent = 'Hapus semua';
+            all.addEventListener('click', function () { kirim({}); });
+            boxAktif.appendChild(all);
+          }
+        }
+
+        document.addEventListener('click', function (e) {
+          var t = e.target;
+          if (!t || !t.closest) return;
+          if (t.closest('#fxBtn')) { e.preventDefault(); buka(panel.hidden); return; }
+          if (t.closest('#fxClose') || t.closest('#fxBackdrop')) { buka(false); return; }
+          if (!panel.hidden && !wrap.contains(t)) buka(false);
+        }, true);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') buka(false); });
+
+        on(boxPreset, 'click', function (e) {
+          var c = e.target.closest('.fx-chip'); if (!c) return;
+          var r = rentang(c.dataset.preset);
+          draft.dari = r.dari; draft.sampai = r.sampai;
+          if (!r.dari) { draft.dariJam = JAM_AWAL; draft.sampaiJam = JAM_AKHIR; }
+          gambar();
+        });
+        on(boxJam, 'click', function (e) {
+          var c = e.target.closest('.fx-chip'); if (!c) return;
+          if (!draft.dari && !draft.sampai) {
+            var t = rentang('hari-ini');
+            draft.dari = t.dari; draft.sampai = t.sampai;
+          }
+          var p = c.dataset.jam.split('-');
+          draft.dariJam = p[0]; draft.sampaiJam = p[1];
+          gambar();
+        });
+        on(boxStatus, 'click', function (e) {
+          var c = e.target.closest('.fx-chip'); if (!c) return;
+          draft.status = c.dataset.status;
+          gambar();
+        });
+        on(inDari, 'change', function () {
+          draft.dari = inDari.value;
+          if (draft.dari && draft.sampai && draft.dari > draft.sampai) draft.sampai = draft.dari;
+          gambar();
+        });
+        on(inSampai, 'change', function () {
+          draft.sampai = inSampai.value;
+          if (draft.dari && draft.sampai && draft.sampai < draft.dari) draft.dari = draft.sampai;
+          gambar();
+        });
+        on(inJamDari, 'change', function () { draft.dariJam = inJamDari.value || JAM_AWAL; gambar(); });
+        on(inJamSampai, 'change', function () { draft.sampaiJam = inJamSampai.value || JAM_AKHIR; gambar(); });
+
+        on($('fxApply'), 'click', function () { kirim(draft); });
+        on($('fxReset'), 'click', function () { kirim({}); });
+
+        salin();
+        gambar();
+        renderAktif();
+      }
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+      else init();
+    })();
   </script>
 </body>
 

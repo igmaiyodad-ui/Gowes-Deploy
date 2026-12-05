@@ -1,10 +1,100 @@
 <?php
 session_start();
+date_default_timezone_set('Asia/Jakarta');
+
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'petugas') {
     header("Location: ../auth/login.php"); 
     exit;
 }
 require_once '../config/koneksi.php';
+
+/**
+ * Bangun data grafik untuk satu periode.
+ * $mode: 'minggu' (7 hari), 'bulan' (30 hari), 'tahun' (12 bulan)
+ */
+function bangun_grafik(PDO $pdo, string $mode): array
+{
+    $bln = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+    $hr  = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+    $keys = [];
+    $labels = [];
+
+    if ($mode === 'tahun') {
+        $fmt = 'YYYY-MM';
+        for ($i = 11; $i >= 0; $i--) {
+            $ts = strtotime(date('Y-m-01') . " -$i months");
+            $keys[]   = date('Y-m', $ts);
+            $labels[] = $bln[(int)date('n', $ts) - 1] . ' ' . date('y', $ts);
+        }
+        $start  = $keys[0] . '-01';
+        $satuan = 'bulan';
+        $rentang = '12 bulan terakhir';
+    } else {
+        $fmt = 'YYYY-MM-DD';
+        $n = ($mode === 'minggu') ? 7 : 30;
+        for ($i = $n - 1; $i >= 0; $i--) {
+            $ts = strtotime("-$i days");
+            $keys[]   = date('Y-m-d', $ts);
+            $labels[] = ($mode === 'minggu')
+                ? $hr[(int)date('w', $ts)] . ' ' . date('j', $ts)
+                : date('j', $ts) . ' ' . $bln[(int)date('n', $ts) - 1];
+        }
+        $start  = $keys[0];
+        $satuan = 'hari';
+        $rentang = "$n hari terakhir";
+    }
+
+    $idx = array_flip($keys);
+    $n   = count($keys);
+    $total = array_fill(0, $n, 0);
+
+    $units = [];
+    foreach ($pdo->query("SELECT id_sepeda, kode_qr FROM sepeda") as $r) {
+        $units[$r['id_sepeda']] = ['label' => $r['kode_qr'], 'total' => 0];
+    }
+    $shelters = [];
+    foreach ($pdo->query("SELECT id_shelter, nama_shelter FROM shelter ORDER BY nama_shelter") as $r) {
+        $shelters[$r['id_shelter']] = ['label' => $r['nama_shelter'], 'data' => array_fill(0, $n, 0)];
+    }
+
+    $stmt = $pdo->prepare("SELECT to_char(pm.waktu_mulai, '$fmt') AS b, sp.id_sepeda, s.id_shelter,
+                                  COUNT(*) AS total,
+                                  SUM(CASE WHEN pm.waktu_kembali IS NOT NULL AND pm.waktu_kembali <= pm.batas_kembali THEN 1 ELSE 0 END) AS tepat,
+                                  SUM(CASE WHEN pm.waktu_kembali > pm.batas_kembali THEN 1 ELSE 0 END) AS telat
+                           FROM peminjaman pm
+                           JOIN sepeda sp ON pm.id_sepeda = sp.id_sepeda
+                           JOIN shelter s ON sp.id_shelter = s.id_shelter
+                           WHERE pm.waktu_mulai >= CAST(:start AS date)
+                           GROUP BY 1, sp.id_sepeda, s.id_shelter");
+    $stmt->execute(['start' => $start]);
+
+    $tepat = 0;
+    $telat = 0;
+    while ($r = $stmt->fetch()) {
+        if (!isset($idx[$r['b']])) continue;
+        $i = $idx[$r['b']];
+        $c = (int)$r['total'];
+        $total[$i] += $c;
+        $tepat += (int)$r['tepat'];
+        $telat += (int)$r['telat'];
+        if (isset($units[$r['id_sepeda']]))    $units[$r['id_sepeda']]['total'] += $c;
+        if (isset($shelters[$r['id_shelter']])) $shelters[$r['id_shelter']]['data'][$i] += $c;
+    }
+
+    // Semua unit, urut dari unit pertama sampai terakhir (urutan natural: 1, 2, ... 10)
+    $sering = array_values($units);
+    usort($sering, fn($a, $b) => strnatcasecmp($a['label'], $b['label']));
+
+    return [
+        'labels'  => $labels,
+        'satuan'  => $satuan,
+        'rentang' => $rentang,
+        'total'   => $total,
+        'shelter' => array_values($shelters),
+        'pie'     => ['tepat' => $tepat, 'terlambat' => $telat],
+        'sering'  => ['label' => array_column($sering, 'label'), 'nilai' => array_column($sering, 'total')],
+    ];
+}
 
 $unit_tersedia = $pdo->query("SELECT COUNT(*) FROM sepeda WHERE status_ketersediaan = 'Tersedia'")->fetchColumn();
 $sedang_dipinjam = $pdo->query("SELECT COUNT(*) FROM peminjaman WHERE waktu_kembali IS NULL")->fetchColumn();
@@ -16,9 +106,18 @@ $sql_pinjam = "SELECT p.id_peminjaman, pm.no_identitas, s.kode_qr, sh.nama_shelt
                WHERE p.waktu_kembali IS NULL ORDER BY p.waktu_mulai DESC LIMIT 5";
 $peminjaman_aktif = $pdo->query($sql_pinjam)->fetchAll();
 
-$sql_shelter = "SELECT sh.nama_shelter, sh.lokasi, COUNT(s.id_sepeda) as total, SUM(CASE WHEN s.status_ketersediaan = 'Tersedia' THEN 1 ELSE 0 END) as tersedia
-                FROM shelter sh LEFT JOIN sepeda s ON sh.id_shelter = s.id_shelter GROUP BY sh.id_shelter";
+// Menambahkan sh.id_shelter agar URL tautan shelter bisa berfungsi
+$sql_shelter = "SELECT sh.id_shelter, sh.nama_shelter, sh.lokasi, COUNT(s.id_sepeda) as total, SUM(CASE WHEN s.status_ketersediaan = 'Tersedia' THEN 1 ELSE 0 END) as tersedia
+                FROM shelter sh LEFT JOIN sepeda s ON sh.id_shelter = s.id_shelter GROUP BY sh.id_shelter, sh.nama_shelter, sh.lokasi";
 $shelters = $pdo->query($sql_shelter)->fetchAll();
+
+// Data untuk grafik (dipakai assets/js/grafik.js)
+$grafik = [
+  'default' => 'bulan',
+  'minggu'  => bangun_grafik($pdo, 'minggu'),
+  'bulan'   => bangun_grafik($pdo, 'bulan'),
+  'tahun'   => bangun_grafik($pdo, 'tahun'),
+];
 ?>
 <!doctype html>
 <html lang="id">
@@ -29,7 +128,18 @@ $shelters = $pdo->query($sql_shelter)->fetchAll();
   <link rel="stylesheet" href="../assets/css/fonts.css"><link rel="stylesheet" href="../assets/css/tokens.css">
   <link rel="stylesheet" href="../assets/css/base.css"><link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/panel.css"><link rel="stylesheet" href="../assets/css/loader.css">
+  <link rel="stylesheet" href="../assets/css/grafik.css?v=<?= @filemtime(__DIR__ . '/../assets/css/grafik.css') ?: time() ?>">
+  
   <style>
+    /* Kartu yang bisa diklik */
+    a.stat-link, a.shelter-link { display: block; color: inherit; text-decoration: none; cursor: pointer;
+      transition: transform .15s ease, box-shadow .15s ease; }
+    a.stat-link:hover, a.shelter-link:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(60, 40, 160, .14); }
+    a.stat-link:active, a.shelter-link:active { transform: translateY(-1px); }
+    a.stat-link:focus-visible, a.shelter-link:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    .go-hint { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+    a.stat-link:hover .go-hint, a.shelter-link:hover .go-hint { color: var(--primary); text-decoration: underline; }
+
     @media (max-width: 768px) {
       .main { padding: 16px !important; }
       .topbar-a { flex-direction: column; align-items: flex-start; gap: 10px; }
@@ -41,6 +151,9 @@ $shelters = $pdo->query($sql_shelter)->fetchAll();
       .grid-2 { grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }
     }
   </style>
+
+  <!-- Chart.js Library -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body class="admin" data-peran="petugas">
   <div class="admin-shell">
@@ -74,10 +187,26 @@ $shelters = $pdo->query($sql_shelter)->fetchAll();
       </header>
 
       <section class="stats">
-        <div class="stat"><div class="k">Unit tersedia</div><div class="v" style="color:var(--primary)"><?= $unit_tersedia ?></div></div>
-        <div class="stat"><div class="k">Sedang dipinjam</div><div class="v" style="color:var(--ink)"><?= $sedang_dipinjam ?></div></div>
-        <div class="stat"><div class="k">Terlambat</div><div class="v" style="color:var(--orange)"><?= $terlambat ?></div></div>
-        <div class="stat"><div class="k">Suspen aktif</div><div class="v" style="color:var(--red)"><?= $suspen_aktif ?></div></div>
+        <a class="stat stat-link" href="unit.php?status=Tersedia" title="Lihat unit yang tersedia">
+          <div class="k">Unit tersedia</div>
+          <div class="v" style="color:var(--primary)"><?= $unit_tersedia ?></div>
+          <span class="go-hint">Lihat unit tersedia</span>
+        </a>
+        <a class="stat stat-link" href="pengembalian.php" title="Lihat peminjaman yang sedang berjalan">
+          <div class="k">Sedang dipinjam</div>
+          <div class="v" style="color:var(--ink)"><?= $sedang_dipinjam ?></div>
+          <span class="go-hint">Lihat peminjaman aktif</span>
+        </a>
+        <a class="stat stat-link" href="pengembalian.php" title="Lihat peminjaman yang terlambat">
+          <div class="k">Terlambat</div>
+          <div class="v" style="color:var(--orange)"><?= $terlambat ?></div>
+          <span class="go-hint">Lihat yang terlambat</span>
+        </a>
+        <a class="stat stat-link" href="riwayat.php?status=terlambat" title="Lihat riwayat peminjaman terlambat">
+          <div class="k">Suspen aktif</div>
+          <div class="v" style="color:var(--red)"><?= $suspen_aktif ?></div>
+          <span class="go-hint">Lihat riwayat terlambat</span>
+        </a>
       </section>
 
       <section class="panel">
@@ -113,12 +242,62 @@ $shelters = $pdo->query($sql_shelter)->fetchAll();
 
       <section class="grid-2">
         <?php foreach ($shelters as $sh): ?>
-            <div class="shelter-card">
+            <a class="shelter-card shelter-link" href="unit.php?shelter=<?= (int) $sh['id_shelter'] ?>" title="Lihat semua unit di <?= htmlspecialchars($sh['nama_shelter']) ?>">
               <h3><?= htmlspecialchars($sh['nama_shelter']) ?></h3>
               <p><?= htmlspecialchars($sh['lokasi']) ?></p>
               <b><?= $sh['tersedia'] ?> dari <?= $sh['total'] ?> unit tersedia</b>
-            </div>
+              <span class="go-hint">Lihat unit di shelter ini</span>
+            </a>
         <?php endforeach; ?>
+      </section>
+
+      <!-- STATISTIK PEMINJAMAN (GRAFIK) -->
+      <section class="panel stat-panel">
+        <div class="stat-head">
+          <div>
+            <h2>Statistik Peminjaman</h2>
+            <p>Pantau layanan Go-bike lewat jumlah peminjaman, ketepatan pengembalian, peminjaman tiap shelter, dan unit yang paling sering dipinjam.</p>
+          </div>
+          <div class="periode" role="group" aria-label="Pilih periode grafik">
+            <button type="button" data-periode="minggu">Mingguan</button>
+            <button type="button" data-periode="bulan">Bulanan</button>
+            <button type="button" data-periode="tahun">Tahunan</button>
+          </div>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi"><div class="kk">Total peminjaman</div><div class="kv" id="kpiTotal">0</div><div class="ks" id="kpiTotalS">&nbsp;</div></div>
+          <div class="kpi"><div class="kk">Rata-rata</div><div class="kv" id="kpiRata">0</div><div class="ks" id="kpiRataS">&nbsp;</div></div>
+          <div class="kpi"><div class="kk">Tepat waktu</div><div class="kv" id="kpiTepat">-</div><div class="ks" id="kpiTepatS">&nbsp;</div></div>
+          <div class="kpi"><div class="kk">Puncak tertinggi</div><div class="kv" id="kpiPuncak">-</div><div class="ks" id="kpiPuncakS">&nbsp;</div></div>
+        </div>
+
+        <div class="chart-card">
+          <h3>Jumlah Peminjaman</h3>
+          <p class="sub" id="subJumlah">&nbsp;</p>
+          <div class="chart-box tall"><canvas id="chartJumlah"></canvas></div>
+        </div>
+
+        <div class="chart-row">
+          <div class="chart-card">
+            <h3>Tepat Waktu vs Terlambat</h3>
+            <p class="sub" id="subPie">&nbsp;</p>
+            <div class="chart-box mid"><canvas id="chartPie"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h3>Peminjaman Per Shelter</h3>
+            <p class="sub" id="subShelter">&nbsp;</p>
+            <div class="chart-box mid"><canvas id="chartShelter"></canvas></div>
+          </div>
+        </div>
+
+        <div class="chart-card full">
+          <h3>Unit Paling Sering Dipinjam</h3>
+          <p class="sub" id="subSering">&nbsp;</p>
+          <div class="chart-box bars scroll" id="seringBox">
+            <div class="chart-inner" id="seringInner"><canvas id="chartSering"></canvas></div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -133,6 +312,10 @@ $shelters = $pdo->query($sql_shelter)->fetchAll();
           </div>
       </div>
   </div>
+
+  <!-- DATA & SCRIPT GRAFIK -->
+  <script>window.GRAFIK_DATA = <?= json_encode($grafik, JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+  <script src="../assets/js/grafik.js?v=<?= @filemtime(__DIR__ . '/../assets/js/grafik.js') ?: time() ?>"></script>
 
   <script src="../assets/js/common.js"></script>
   <script src="../assets/js/tabel.js"></script>

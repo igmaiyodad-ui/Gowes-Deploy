@@ -9,17 +9,24 @@ require_once '../config/koneksi.php';
 $is_admin = ($_SESSION['role'] === 'admin');
 $id_shelter_petugas = isset($_SESSION['id_shelter']) ? (int) $_SESSION['id_shelter'] : 0;
 
-// Logika Filter Pencarian, Kondisi & Tanggal
-$search         = isset($_GET['cari']) ? trim($_GET['cari']) : '';
+// ==========================================
+// LOGIKA FILTER
+// ==========================================
+$search = isset($_GET['search']) ? trim($_GET['search']) : (isset($_GET['cari']) ? trim($_GET['cari']) : '');
 $filter_kondisi = isset($_GET['kondisi']) ? trim($_GET['kondisi']) : '';
-$filter_date    = isset($_GET['date']) ? trim($_GET['date']) : '';
-
 if (!in_array($filter_kondisi, ['baik', 'perawatan', 'rusak'], true)) {
   $filter_kondisi = '';
 }
-$tgl_obj = DateTime::createFromFormat('Y-m-d', $filter_date);
-if (!$tgl_obj || $tgl_obj->format('Y-m-d') !== $filter_date) {
-  $filter_date = '';
+
+function parseTanggal($v) {
+  return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : '';
+}
+$dari = parseTanggal(isset($_GET['dari']) ? trim($_GET['dari']) : '');
+$sampai = parseTanggal(isset($_GET['sampai']) ? trim($_GET['sampai']) : '');
+$label_rentang = '';
+if ($dari !== '' || $sampai !== '') {
+  $label_rentang = ($dari !== '' ? date('d/m/Y', strtotime($dari)) : '...')
+    . ' s/d ' . ($sampai !== '' ? date('d/m/Y', strtotime($sampai)) : '...');
 }
 
 $where_clauses = [];
@@ -40,9 +47,14 @@ if ($filter_kondisi === 'baik') {
 } elseif ($filter_kondisi === 'rusak') {
   $where_clauses[] = "((lk.nilai_ban + lk.nilai_rem + lk.nilai_rantai + lk.nilai_rangka_bodi) / 4.0) < 2.5";
 }
-if ($filter_date !== '') {
-  $where_clauses[] = "DATE(lk.tgl_lapor) = :filter_date";
-  $params[':filter_date'] = $filter_date;
+
+if ($dari !== '') {
+  $where_clauses[] = "DATE(lk.tgl_lapor) >= :dari";
+  $params[':dari'] = $dari;
+}
+if ($sampai !== '') {
+  $where_clauses[] = "DATE(lk.tgl_lapor) <= :sampai";
+  $params[':sampai'] = $sampai;
 }
 
 $where_sql = count($where_clauses) > 0 ? "WHERE " . implode(" AND ", $where_clauses) : "";
@@ -74,7 +86,6 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
 </head>
 
@@ -113,46 +124,90 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
         <span class="pill"><?= $is_admin ? 'Admin' : 'Petugas - Satpam' ?></span>
       </header>
 
-      <section class="panel riwayat tbl-plain">
-        <div class="panel-head-tools">
+      <section class="panel">
+        <div class="panel-head">
           <h2>Laporan Kondisi Go-bike</h2>
-          <div class="toolbar-group">
-            <form method="GET" action="" class="toolbar-form" id="filterForm">
+          <div class="tools">
+            <!-- display:contents: isi form ikut tata letak .tools -->
+            <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="kondisi" id="kondisiInput" value="<?= htmlspecialchars($filter_kondisi) ?>">
-              <input type="hidden" name="date" id="dateInput" value="<?= htmlspecialchars($filter_date) ?>">
+              <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
+              <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- Filter Kondisi -->
-              <div class="dd" id="ddKondisi">
-                <button type="button" class="tool-btn <?= $filter_kondisi !== '' ? 'active' : '' ?>" title="Filter kondisi" aria-label="Filter kondisi" aria-haspopup="true">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line>
-                  </svg>
-                </button>
-                <div class="dd-menu" style="left: 0; right: auto;">
-                  <div class="dd-title">Kondisi Sepeda</div>
-                  <button type="button" data-kondisi="" class="<?= $filter_kondisi === '' ? 'sel' : '' ?>">Semua kondisi</button>
-                  <button type="button" data-kondisi="baik" class="<?= $filter_kondisi === 'baik' ? 'sel' : '' ?>">Baik</button>
-                  <button type="button" data-kondisi="perawatan" class="<?= $filter_kondisi === 'perawatan' ? 'sel' : '' ?>">Perlu perawatan</button>
-                  <button type="button" data-kondisi="rusak" class="<?= $filter_kondisi === 'rusak' ? 'sel' : '' ?>">Rusak</button>
-                </div>
-              </div>
-
-              <!-- Filter Tanggal -->
-              <div class="calendar-btn-wrap <?= $filter_date !== '' ? 'has-date' : '' ?>" id="calendarBtn" title="<?= $filter_date !== '' ? 'Tanggal: ' . htmlspecialchars($filter_date) : 'Filter tanggal' ?>">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>
+              <!-- CARI (tekan Enter untuk mencari) -->
+              <label class="tool-search">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
+                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <circle cx="9" cy="9" r="5.5" />
+                  <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
-                <input type="text" id="waktuPicker" readonly aria-label="Filter tanggal">
-              </div>
+                <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama / Unit"
+                  aria-label="Cari NIM, Nama, atau Unit" value="<?= htmlspecialchars($search) ?>">
+              </label>
+              <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
-              <!-- Pencarian NIM / Nama -->
-              <div class="search-box">
-                <input type="search" name="cari" placeholder="Cari NIM / Nama" value="<?= htmlspecialchars($search) ?>">
-                <button type="submit">Cari</button>
+              <!-- FILTER -->
+              <div class="fx-wrap" id="fxWrap">
+                <button type="button" class="btn-sm solid filter-btn" id="fxBtn" aria-expanded="false"
+                  aria-controls="fxPanel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+                  </svg>
+                  Filter <span class="fp-badge" id="fxBadge" hidden>0</span>
+                </button>
+
+                <div class="fx-backdrop" id="fxBackdrop" hidden></div>
+
+                <div class="fx-panel" id="fxPanel" role="dialog" aria-label="Filter laporan" hidden>
+                  <div class="fx-head">
+                    <strong>Filter</strong>
+                    <button type="button" class="fx-x" id="fxClose" aria-label="Tutup">&times;</button>
+                  </div>
+
+                  <div class="fx-body">
+                    <section class="fx-sec">
+                      <h3>Tanggal lapor</h3>
+                      <div class="fx-chips" id="fxPreset">
+                        <button type="button" class="fx-chip" data-preset="">Semua</button>
+                        <button type="button" class="fx-chip" data-preset="hari-ini">Hari ini</button>
+                        <button type="button" class="fx-chip" data-preset="kemarin">Kemarin</button>
+                        <button type="button" class="fx-chip" data-preset="7">7 hari</button>
+                        <button type="button" class="fx-chip" data-preset="30">30 hari</button>
+                        <button type="button" class="fx-chip" data-preset="bulan-ini">Bulan ini</button>
+                      </div>
+                      <div class="fx-dates">
+                        <label>Dari <input type="date" id="fxDari"></label>
+                        <span class="fx-dash">–</span>
+                        <label>Sampai <input type="date" id="fxSampai"></label>
+                      </div>
+                    </section>
+
+                    <section class="fx-sec">
+                      <h3>Kondisi unit</h3>
+                      <div class="fx-chips" id="fxKondisi">
+                        <button type="button" class="fx-chip" data-kondisi="">Semua</button>
+                        <button type="button" class="fx-chip" data-kondisi="baik">Baik</button>
+                        <button type="button" class="fx-chip" data-kondisi="perawatan">Perlu perawatan</button>
+                        <button type="button" class="fx-chip" data-kondisi="rusak">Rusak</button>
+                      </div>
+                    </section>
+                  </div>
+
+                  <div class="fx-foot">
+                    <span class="fx-info" id="fxInfo">Belum ada filter</span>
+                    <button type="button" class="fx-btn ghost" id="fxReset">Atur ulang</button>
+                    <button type="button" class="fx-btn" id="fxApply">Terapkan</button>
+                  </div>
+                </div>
               </div>
             </form>
           </div>
         </div>
+
+        <!-- Chip filter aktif (diisi script di bawah) -->
+        <div class="fx-aktif" id="fxAktif" hidden></div>
 
         <div class="table-wrap">
           <table class="tbl">
@@ -185,16 +240,16 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                   }
                   ?>
                   <tr>
-                    <td class="col-waktu"><?= $tgl ?></td>
-                    <td><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td><?= htmlspecialchars($row['nama']) ?></td>
-                    <td><span class="chip <?= $chip_class ?>"><?= $status_text ?></span></td>
-                    <td><?= !empty($row['keterangan']) ? htmlspecialchars($row['keterangan']) : '-' ?></td>
+                    <td data-label="Tanggal" class="col-waktu"><?= $tgl ?></td>
+                    <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
+                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td data-label="Kondisi"><span class="chip <?= $chip_class ?>"><?= $status_text ?></span></td>
+                    <td data-label="Keterangan" style="white-space: normal; word-break: break-word;"><?= !empty($row['keterangan']) ? htmlspecialchars($row['keterangan']) : '-' ?></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="5" class="empty-state">Belum ada laporan kondisi.</td>
+                  <td colspan="5" data-label="" class="empty-state">Belum ada laporan kondisi.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -226,67 +281,196 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
   <script src="../assets/js/common.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
   <script src="../assets/js/loader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/id.js"></script>
   <script>
-    // ---------- Filter tanggal (Flatpickr) ----------
-    const dateInput = document.getElementById('dateInput');
     const formFilter = document.getElementById('filterForm');
-    let fpInst;
 
-    flatpickr(document.getElementById('waktuPicker'), {
-      locale: 'id',
-      dateFormat: 'Y-m-d',
-      defaultDate: dateInput.value || null,
-      disableMobile: true,
-      animate: true,
-      position: 'auto right',
-      onReady: function (selectedDates, dateStr, instance) {
-        fpInst = instance;
-        const footer = document.createElement('div');
-        footer.className = 'fp-footer';
-        footer.innerHTML =
-          '<button type="button" class="fp-btn-clear">Hapus</button>' +
-          '<button type="button" class="fp-btn-ok">Terapkan</button>';
-        instance.calendarContainer.appendChild(footer);
+    // ---------- Filter panel laporan (adaptasi filter.js) ----------
+    (function () {
+      'use strict';
+      function $(id) { return document.getElementById(id); }
+      function on(el, ev, fn) { if (el) el.addEventListener(ev, fn); }
 
-        footer.querySelector('.fp-btn-clear').addEventListener('click', function () {
-          dateInput.value = '';
-          fpInst.clear();
-          fpInst.close();
-          formFilter.submit();
+      function init() {
+        var wrap = $('fxWrap');
+        var btn = $('fxBtn');
+        var panel = $('fxPanel');
+        var back = $('fxBackdrop');
+        if (!wrap || !btn || !panel) return;
+
+        var badge = $('fxBadge');
+        var inDari = $('fxDari'), inSampai = $('fxSampai');
+        var boxPreset = $('fxPreset'), boxKondisi = $('fxKondisi'), boxAktif = $('fxAktif');
+        var info = $('fxInfo');
+
+        var H = {
+          kondisi: $('kondisiInput'),
+          dari: $('dariInput'),
+          sampai: $('sampaiInput')
+        };
+        function hv(k) { return H[k] ? H[k].value : ''; }
+        function hs(k, v) { if (H[k]) H[k].value = v; }
+
+        var NAMA_KONDISI = { baik: 'Baik', perawatan: 'Perlu perawatan', rusak: 'Rusak' };
+        var draft = {};
+
+        function pad(n) { return (n < 10 ? '0' : '') + n; }
+        function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+        
+        function rentang(p) {
+          var t = new Date(), a = new Date();
+          if (p === 'hari-ini') return { dari: iso(t), sampai: iso(t) };
+          if (p === 'kemarin') { a.setDate(t.getDate() - 1); return { dari: iso(a), sampai: iso(a) }; }
+          if (p === '7') { a.setDate(t.getDate() - 6); return { dari: iso(a), sampai: iso(t) }; }
+          if (p === '30') { a.setDate(t.getDate() - 29); return { dari: iso(a), sampai: iso(t) }; }
+          if (p === 'bulan-ini') return { dari: iso(new Date(t.getFullYear(), t.getMonth(), 1)), sampai: iso(t) };
+          return { dari: '', sampai: '' };
+        }
+        function cantik(s) {
+          var p = s.split('-');
+          return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+        function teksTanggal(d) {
+          var a = d.dari ? cantik(d.dari) : '';
+          var b = d.sampai ? cantik(d.sampai) : '';
+          if (a && b) {
+            if (d.dari === d.sampai) return cantik(d.dari);
+            return a + ' – ' + b;
+          }
+          if (a) return 'Mulai ' + a;
+          if (b) return 'Sampai ' + b;
+          return '';
+        }
+
+        function terapan() {
+          return {
+            kondisi: hv('kondisi'), 
+            dari: hv('dari'), 
+            sampai: hv('sampai')
+          };
+        }
+        function salin() { draft = terapan(); }
+        function jumlah(d) {
+          return (d.kondisi ? 1 : 0) + ((d.dari || d.sampai) ? 1 : 0);
+        }
+        function pesan(teks, err) {
+          if (!info) return;
+          info.textContent = teks;
+          info.classList.toggle('err', !!err);
+        }
+
+        function gambar() {
+          if (boxPreset) boxPreset.querySelectorAll('.fx-chip').forEach(function (c) {
+            var p = c.dataset.preset, r = rentang(p), aktif;
+            if (p === '') aktif = !draft.dari && !draft.sampai;
+            else aktif = r.dari === draft.dari && r.sampai === draft.sampai;
+            c.classList.toggle('on', aktif);
+          });
+          if (boxKondisi) boxKondisi.querySelectorAll('.fx-chip').forEach(function (c) {
+            c.classList.toggle('on', c.dataset.kondisi === draft.kondisi);
+          });
+
+          if (inDari) { inDari.value = draft.dari; inDari.max = draft.sampai || ''; }
+          if (inSampai) { inSampai.value = draft.sampai; inSampai.min = draft.dari || ''; }
+
+          var n = jumlah(draft);
+          pesan(n ? n + ' filter dipilih' : 'Belum ada filter', false);
+        }
+
+        function buka(b) {
+          panel.hidden = !b;
+          if (back) back.hidden = !b;
+          btn.setAttribute('aria-expanded', b ? 'true' : 'false');
+          if (b) { salin(); gambar(); }
+        }
+
+        function kirim(n) {
+          n = n || {};
+          hs('kondisi', n.kondisi || '');
+          hs('dari', n.dari || '');
+          hs('sampai', n.sampai || '');
+          if (formFilter) formFilter.submit();
+        }
+
+        function renderAktif() {
+          var now = terapan(), n = jumlah(now);
+          btn.classList.toggle('active', n > 0);
+          if (badge) { badge.textContent = n; badge.hidden = n === 0; }
+          if (!boxAktif) return;
+
+          var items = [];
+          if (now.dari || now.sampai) items.push({ t: 'Tanggal: ' + teksTanggal(now), hapus: ['dari', 'sampai'] });
+          if (now.kondisi) items.push({ t: 'Kondisi: ' + (NAMA_KONDISI[now.kondisi] || now.kondisi), hapus: ['kondisi'] });
+
+          boxAktif.innerHTML = '';
+          boxAktif.hidden = items.length === 0;
+          items.forEach(function (it) {
+            var el = document.createElement('span');
+            el.className = 'fx-tag';
+            el.appendChild(document.createTextNode(it.t));
+            var x = document.createElement('button');
+            x.type = 'button';
+            x.setAttribute('aria-label', 'Hapus filter ' + it.t);
+            x.innerHTML = '&times;';
+            x.addEventListener('click', function () {
+              var d = terapan();
+              it.hapus.forEach(function (k) { d[k] = ''; });
+              kirim(d);
+            });
+            el.appendChild(x);
+            boxAktif.appendChild(el);
+          });
+          if (items.length > 1) {
+            var all = document.createElement('button');
+            all.type = 'button';
+            all.className = 'fx-clear';
+            all.textContent = 'Hapus semua';
+            all.addEventListener('click', function () { kirim({}); });
+            boxAktif.appendChild(all);
+          }
+        }
+
+        document.addEventListener('click', function (e) {
+          var t = e.target;
+          if (!t || !t.closest) return;
+          if (t.closest('#fxBtn')) { e.preventDefault(); buka(panel.hidden); return; }
+          if (t.closest('#fxClose') || t.closest('#fxBackdrop')) { buka(false); return; }
+          if (!panel.hidden && !wrap.contains(t)) buka(false);
+        }, true);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') buka(false); });
+
+        on(boxPreset, 'click', function (e) {
+          var c = e.target.closest('.fx-chip'); if (!c) return;
+          var r = rentang(c.dataset.preset);
+          draft.dari = r.dari; draft.sampai = r.sampai;
+          gambar();
         });
-        footer.querySelector('.fp-btn-ok').addEventListener('click', function () {
-          dateInput.value = fpInst.selectedDates.length
-            ? fpInst.formatDate(fpInst.selectedDates[0], 'Y-m-d')
-            : '';
-          fpInst.close();
-          formFilter.submit();
+        on(boxKondisi, 'click', function (e) {
+          var c = e.target.closest('.fx-chip'); if (!c) return;
+          draft.kondisi = c.dataset.kondisi;
+          gambar();
         });
+        on(inDari, 'change', function () {
+          draft.dari = inDari.value;
+          if (draft.dari && draft.sampai && draft.dari > draft.sampai) draft.sampai = draft.dari;
+          gambar();
+        });
+        on(inSampai, 'change', function () {
+          draft.sampai = inSampai.value;
+          if (draft.dari && draft.sampai && draft.sampai < draft.dari) draft.dari = draft.sampai;
+          gambar();
+        });
+
+        on($('fxApply'), 'click', function () { kirim(draft); });
+        on($('fxReset'), 'click', function () { kirim({}); });
+
+        salin();
+        gambar();
+        renderAktif();
       }
-    });
 
-    // ---------- Dropdown filter kondisi ----------
-    document.querySelectorAll('.dd').forEach(function (dd) {
-      const trigger = dd.querySelector('.tool-btn');
-      trigger.addEventListener('click', function (e) {
-        e.stopPropagation();
-        dd.classList.toggle('open');
-      });
-    });
-
-    document.addEventListener('click', function (e) {
-      if (!e.target.closest('.dd')) {
-        document.querySelectorAll('.dd.open').forEach(function (o) { o.classList.remove('open'); });
-      }
-    });
-
-    document.querySelectorAll('#ddKondisi .dd-menu button').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        document.getElementById('kondisiInput').value = btn.dataset.kondisi;
-        formFilter.submit();
-      });
-    });
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+      else init();
+    })();
   </script>
 </body>
 

@@ -1,5 +1,5 @@
 <?php
-session_start();
+session_start(); // WAJIB ADA DI PALING ATAS
 date_default_timezone_set('Asia/Jakarta');
 
 /**
@@ -95,8 +95,19 @@ function bangun_grafik(PDO $pdo, string $mode): array
 // ==========================================
 require_once '../config/koneksi.php';
 
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'superadmin') {
+if (!isset($_SESSION['role'])) {
+    // Belum login sama sekali
     header("Location: ../auth/login.php");
+    exit;
+} elseif ($_SESSION['role'] !== 'superadmin') {
+    // Sudah login tapi BUKAN superadmin, lempar ke dashboard asalnya (jangan ke login agar tidak loop)
+    if ($_SESSION['role'] === 'admin') {
+        header("Location: ../admin/dashboard.php");
+    } elseif ($_SESSION['role'] === 'petugas') {
+        header("Location: ../petugas/dashboard.php");
+    } else {
+        header("Location: ../auth/login.php?logout=true");
+    }
     exit;
 }
 
@@ -145,6 +156,7 @@ try {
     // 4. LOGIKA PENGAMBILAN DATA SHELTER
     // ==========================================
     $sql_shelter = "SELECT
+                        s.id_shelter,
                         s.nama_shelter,
                         s.lokasi,
                         COUNT(sp.id_sepeda) AS total_unit,
@@ -196,6 +208,17 @@ try {
   <link rel="stylesheet" href="../assets/css/custom.css">
   <link rel="stylesheet" href="../assets/css/grafik.css?v=<?= @filemtime(__DIR__ . '/../assets/css/grafik.css') ?: time() ?>">
 
+  <style>
+    /* Kartu yang bisa diklik */
+    a.stat-link, a.shelter-link { display: block; color: inherit; text-decoration: none; cursor: pointer;
+      transition: transform .15s ease, box-shadow .15s ease; }
+    a.stat-link:hover, a.shelter-link:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(60, 40, 160, .14); }
+    a.stat-link:active, a.shelter-link:active { transform: translateY(-1px); }
+    a.stat-link:focus-visible, a.shelter-link:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    .go-hint { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+    a.stat-link:hover .go-hint, a.shelter-link:hover .go-hint { color: var(--primary); text-decoration: underline; }
+  </style>
+
   <!-- Chart.js Library -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -243,41 +266,48 @@ try {
 
       <!-- STATISTIK CARDS -->
       <section class="stats">
-        <div class="stat">
+        <a class="stat stat-link" href="unit.php?status=Tersedia" title="Lihat unit yang tersedia">
           <div class="k">Unit sepeda tersedia</div>
           <div class="v" style="color:#10b981"><?= $unit_tersedia ?></div>
-        </div>
-        <div class="stat">
+          <span class="go-hint">Lihat unit tersedia</span>
+        </a>
+        <a class="stat stat-link" href="unit.php" title="Lihat semua unit">
           <div class="k">Unit sepeda tidak tersedia</div>
           <div class="v" style="color:#475569"><?= $unit_tidak_tersedia ?></div>
-        </div>
-        <div class="stat">
+          <span class="go-hint">Lihat semua unit</span>
+        </a>
+        <a class="stat stat-link" href="peminjaman.php?status=terlambat" title="Lihat pengembalian yang terlambat">
           <div class="k">Pengembalian Terlambat</div>
           <div class="v" style="color:#f59e0b"><?= $peminjaman_terlambat ?></div>
-        </div>
-        <div class="stat">
+          <span class="go-hint">Lihat yang terlambat</span>
+        </a>
+        <a class="stat stat-link" href="sanksi.php?status=aktif" title="Lihat user suspen aktif">
           <div class="k">User suspen aktif</div>
           <div class="v" style="color:#ef4444"><?= $user_suspen ?></div>
-        </div>
-        <div class="stat">
+          <span class="go-hint">Lihat suspen aktif</span>
+        </a>
+        <a class="stat stat-link" href="tambah-petugas-admin.php" title="Manajemen Pengguna">
           <div class="k">Petugas Aktif</div>
           <div class="v" style="color:var(--gw-accent)"><?= $petugas_aktif ?></div>
-        </div>
-        <div class="stat">
+          <span class="go-hint">Lihat data petugas</span>
+        </a>
+        <a class="stat stat-link" href="tambah-petugas-admin.php" title="Manajemen Pengguna">
           <div class="k">Admin Aktif</div>
           <div class="v" style="color:var(--gw-accent)"><?= $admin_aktif ?></div>
-        </div>
+          <span class="go-hint">Lihat data admin</span>
+        </a>
       </section>
 
       <!-- RINGKASAN SHELTER -->
       <section class="grid-2">
         <?php if (count($shelters) > 0): ?>
             <?php foreach ($shelters as $shelter): ?>
-                <div class="shelter-card">
+                <a class="shelter-card shelter-link" href="unit.php?shelter=<?= (int) $shelter['id_shelter'] ?>" title="Lihat semua unit di <?= htmlspecialchars($shelter['nama_shelter']) ?>">
                   <h3><?= htmlspecialchars($shelter['nama_shelter']) ?></h3>
                   <p><?= htmlspecialchars($shelter['lokasi']) ?></p>
                   <b><?= (int)$shelter['unit_tersedia'] ?> dari <?= (int)$shelter['total_unit'] ?> unit tersedia</b>
-                </div>
+                  <span class="go-hint">Lihat unit di shelter ini</span>
+                </a>
             <?php endforeach; ?>
         <?php else: ?>
             <div class="shelter-card"><p>Belum ada data shelter.</p></div>

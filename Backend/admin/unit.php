@@ -174,6 +174,23 @@ try {
     $units = $pdo->query($sql)->fetchAll();
     $shelters = $pdo->query("SELECT id_shelter, nama_shelter, lokasi FROM shelter ORDER BY id_shelter")->fetchAll();
     $kodeBaru = kodeBerikutnya($pdo);
+
+    // Filter dari dashboard: ?status=Tersedia  dan/atau  ?shelter=ID
+    $f_status = $_GET['status'] ?? '';
+    if (!in_array($f_status, ['Tersedia', 'Dipinjam', 'Perawatan'], true)) $f_status = '';
+    $f_shelter = (int) ($_GET['shelter'] ?? 0);
+    $f_label = [];
+    $units_tampil = $units;
+    if ($f_shelter > 0) {
+        $units_tampil = array_values(array_filter($units_tampil, fn($x) => (int) $x['id_shelter'] === $f_shelter));
+        foreach ($shelters as $shl) {
+            if ((int) $shl['id_shelter'] === $f_shelter) $f_label[] = $shl['nama_shelter'];
+        }
+    }
+    if ($f_status !== '') {
+        $units_tampil = array_values(array_filter($units_tampil, fn($x) => $x['status_tampil'] === $f_status));
+        $f_label[] = 'Status ' . $f_status;
+    }
 } catch (PDOException $e) {
     die("Error mengambil data unit: " . $e->getMessage());
 }
@@ -262,6 +279,13 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                 </div>
             <?php endif; ?>
 
+            <?php if ($f_label): ?>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; padding:12px 16px; border-radius:14px; background:#fff;">
+                    <span style="color: var(--muted);">Menampilkan: <b style="color: var(--primary);"><?= htmlspecialchars(implode(' · ', $f_label)) ?></b> (<?= count($units_tampil) ?> unit)</span>
+                    <a href="unit.php" class="btn-sm" style="text-decoration:none;">Tampilkan semua</a>
+                </div>
+            <?php endif; ?>
+
             <section class="panel">
                 <div class="panel-head">
                     <h2 style="margin: 0;">Daftar Unit</h2>
@@ -284,8 +308,8 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                             </tr>
                         </thead>
                         <tbody>
-                            <?php if (count($units) > 0): ?>
-                                <?php foreach ($units as $row): ?>
+                            <?php if (count($units_tampil) > 0): ?>
+                                <?php foreach ($units_tampil as $row): ?>
                                     <?php
                                     $status_now = $row['status_tampil'];
                                     $status_class = ($status_now === 'Dipinjam') ? 'chip-info' : (($status_now === 'Perawatan') ? 'chip-warn' : 'chip-ok');
@@ -470,4 +494,4 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
     <script src="../assets/js/cetak_qr.js"></script>
 </body>
 
-</html> 
+</html>

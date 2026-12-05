@@ -70,7 +70,6 @@ try {
 
 $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
 ?>
-
 <!doctype html>
 <html lang="id">
 <head>
@@ -84,7 +83,7 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
   <link rel="stylesheet" href="../assets/css/base.css">
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/panel.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
+  <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
 </head>
 <body class="admin" data-peran="superadmin">
@@ -132,33 +131,80 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
       </header>
 
       <section class="panel">
-        <div class="panel-head-tools">
+        <div class="panel-head">
           <h2>Rekap Sanksi</h2>
-          
-          <div class="toolbar-group">
-            <form method="GET" action="" class="toolbar-form" id="filterForm">
+          <div class="tools">
+            
+            <!-- display:contents: isi form ikut tata letak .tools -->
+            <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- Filter Tanggal -->
-              <div class="calendar-btn-wrap <?= ($dari !== '' || $sampai !== '') ? 'has-date' : '' ?>" id="calendarBtn" title="<?= ($dari !== '' || $sampai !== '') ? 'Rentang: ' . htmlspecialchars($label_rentang) : 'Filter rentang tanggal' ?>">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                  <line x1="16" y1="2" x2="16" y2="6"></line>
-                  <line x1="8" y1="2" x2="8" y2="6"></line>
-                  <line x1="3" y1="10" x2="21" y2="10"></line>
+              <!-- CARI (tekan Enter untuk mencari) -->
+              <label class="tool-search">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
+                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <circle cx="9" cy="9" r="5.5" />
+                  <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
-                <input type="text" id="waktuPicker" readonly aria-label="Filter rentang tanggal">
-              </div>
+                <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama"
+                  aria-label="Cari NIM atau Nama" value="<?= htmlspecialchars($search) ?>">
+              </label>
+              <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
-              <!-- Pencarian -->
-              <div class="search-box">
-                <input type="search" name="search" placeholder="Cari NIM / Nama" value="<?= htmlspecialchars($search) ?>">
-                <button type="submit">Cari</button>
+              <!-- FILTER -->
+              <div class="fx-wrap" id="fxWrap">
+                <button type="button" class="btn-sm solid filter-btn" id="fxBtn" aria-expanded="false"
+                  aria-controls="fxPanel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+                  </svg>
+                  Filter <span class="fp-badge" id="fxBadge" hidden>0</span>
+                </button>
+
+                <div class="fx-backdrop" id="fxBackdrop" hidden></div>
+
+                <div class="fx-panel" id="fxPanel" role="dialog" aria-label="Filter sanksi" hidden>
+                  <div class="fx-head">
+                    <strong>Filter</strong>
+                    <button type="button" class="fx-x" id="fxClose" aria-label="Tutup">&times;</button>
+                  </div>
+
+                  <div class="fx-body">
+                    <section class="fx-sec">
+                      <h3>Periode Suspen</h3>
+                      <div class="fx-chips" id="fxPreset">
+                        <button type="button" class="fx-chip" data-preset="">Semua</button>
+                        <button type="button" class="fx-chip" data-preset="hari-ini">Hari ini</button>
+                        <button type="button" class="fx-chip" data-preset="kemarin">Kemarin</button>
+                        <button type="button" class="fx-chip" data-preset="7">7 hari</button>
+                        <button type="button" class="fx-chip" data-preset="30">30 hari</button>
+                        <button type="button" class="fx-chip" data-preset="bulan-ini">Bulan ini</button>
+                      </div>
+                      <div class="fx-dates">
+                        <label>Dari <input type="date" id="fxDari"></label>
+                        <span class="fx-dash">–</span>
+                        <label>Sampai <input type="date" id="fxSampai"></label>
+                      </div>
+                    </section>
+                  </div>
+
+                  <div class="fx-foot">
+                    <span class="fx-info" id="fxInfo">Belum ada filter</span>
+                    <button type="button" class="fx-btn ghost" id="fxReset">Atur ulang</button>
+                    <button type="button" class="fx-btn" id="fxApply">Terapkan</button>
+                  </div>
+                </div>
               </div>
             </form>
+
           </div>
         </div>
+
+        <!-- Chip filter aktif (diisi script di bawah) -->
+        <div class="fx-aktif" id="fxAktif" hidden></div>
 
         <div class="table-wrap">
           <table class="tbl">
@@ -184,13 +230,13 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                     $status_class = $is_aktif ? 'chip-bad' : 'chip-ok';
                   ?>
                   <tr>
-                    <td><strong><?= htmlspecialchars($row['no_identitas']) ?></strong></td>
-                    <td><?= htmlspecialchars($row['nama']) ?></td>
-                    <td>
+                    <td data-label="Nomor Identitas"><strong><?= htmlspecialchars($row['no_identitas']) ?></strong></td>
+                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td data-label="Status Terlambat">
                       <span style="font-size: 13px; margin-right: 8px;"><?= $row['total_terlambat'] ?> kali</span>
                       <span class="chip <?= $status_class ?>"><?= htmlspecialchars($row['jenis_tanggungan']) ?></span>
                     </td>
-                    <td>
+                    <td data-label="Periode Suspen">
                       <?php if($is_aktif): ?>
                         <?= $format_mulai ?> – <?= $format_selesai ?> <?= date('Y', $tgl_selesai) ?>
                       <?php else: ?>
@@ -201,7 +247,7 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                    <td colspan="4" class="empty-state">
+                    <td colspan="4" data-label="" class="empty-state">
                         Tidak ada data sanksi ditemukan.
                     </td>
                 </tr>
@@ -232,118 +278,177 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
       </div>
   </div>
 
+  <script src="../assets/js/common.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/id.js"></script>
   <script>
-    // ---------- Rentang tanggal (Flatpickr range) ----------
-    const inputRange = document.getElementById('waktuPicker');
-    const dariInput = document.getElementById('dariInput');
-    const sampaiInput = document.getElementById('sampaiInput');
     const formFilter = document.getElementById('filterForm');
 
-    function pecah(v) {
-      if (!v || v.indexOf('T') < 0) return null;
-      const p = v.split('T');
-      return { tgl: p[0], jam: p[1] };
-    }
+    // ---------- Filter panel (adaptasi filter.js untuk sanksi) ----------
+    (function () {
+      'use strict';
+      function $(id) { return document.getElementById(id); }
+      function on(el, ev, fn) { if (el) el.addEventListener(ev, fn); }
 
-    const awalDari = pecah(dariInput.value);
-    const awalSampai = pecah(sampaiInput.value);
-    const tglAwal = [];
-    if (awalDari) tglAwal.push(awalDari.tgl);
-    if (awalSampai) tglAwal.push(awalSampai.tgl);
+      function init() {
+        var wrap = $('fxWrap');
+        var btn = $('fxBtn');
+        var panel = $('fxPanel');
+        var back = $('fxBackdrop');
+        if (!wrap || !btn || !panel) return;
 
-    let fpInst, elRingkasan;
+        var badge = $('fxBadge');
+        var inDari = $('fxDari'), inSampai = $('fxSampai');
+        var boxPreset = $('fxPreset'), boxAktif = $('fxAktif');
+        var info = $('fxInfo');
 
-    function ringkasan(pesanError) {
-      if (pesanError) {
-        elRingkasan.textContent = pesanError;
-        elRingkasan.classList.add('err');
-        return;
-      }
-      elRingkasan.classList.remove('err');
-      const d = fpInst.selectedDates;
-      if (!d.length) {
-        elRingkasan.textContent = 'Pilih tanggal mulai dan tanggal selesai';
-        return;
-      }
-      const a = fpInst.formatDate(d[0], 'd M Y');
-      const b = fpInst.formatDate(d[d.length - 1], 'd M Y');
-      elRingkasan.textContent = a + '  →  ' + b;
-    }
+        var H = {
+          dari: $('dariInput'),
+          sampai: $('sampaiInput')
+        };
+        function hv(k) { return H[k] ? H[k].value : ''; }
+        function hs(k, v) { if (H[k]) H[k].value = v; }
 
-    function pilihPreset(p) {
-      const s = new Date();
-      const e = new Date();
-      if (p === 'yesterday') { s.setDate(s.getDate() - 1); e.setDate(e.getDate() - 1); }
-      else if (p === '7') { s.setDate(s.getDate() - 6); }
-      else if (p === 'month') { s.setDate(1); }
-      fpInst.setDate([s, e], true);
-      fpInst.jumpToDate(s);
-      ringkasan();
-    }
+        var draft = {};
 
-    function terapkanRentang() {
-      if (!fpInst.selectedDates.length) fpInst.setDate(new Date(), true);
-      const d = fpInst.selectedDates;
-      const tglA = fpInst.formatDate(d[0], 'Y-m-d');
-      const tglB = fpInst.formatDate(d[d.length - 1], 'Y-m-d');
+        function pad(n) { return (n < 10 ? '0' : '') + n; }
+        function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+        function tgl(v) { return v ? v.split('T')[0] : ''; }
+        function rentang(p) {
+          var t = new Date(), a = new Date();
+          if (p === 'hari-ini') return { dari: iso(t), sampai: iso(t) };
+          if (p === 'kemarin') { a.setDate(t.getDate() - 1); return { dari: iso(a), sampai: iso(a) }; }
+          if (p === '7') { a.setDate(t.getDate() - 6); return { dari: iso(a), sampai: iso(t) }; }
+          if (p === '30') { a.setDate(t.getDate() - 29); return { dari: iso(a), sampai: iso(t) }; }
+          if (p === 'bulan-ini') return { dari: iso(new Date(t.getFullYear(), t.getMonth(), 1)), sampai: iso(t) };
+          return { dari: '', sampai: '' };
+        }
+        function cantik(s) {
+          var p = s.split('-');
+          return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+        function teksTanggal(n) {
+          var a = n.dari ? cantik(n.dari) : '';
+          var b = n.sampai ? cantik(n.sampai) : '';
+          if (a && b) {
+            if (n.dari === n.sampai) return cantik(n.dari);
+            return a + ' – ' + b;
+          }
+          if (a) return 'Mulai ' + a;
+          if (b) return 'Sampai ' + b;
+          return '';
+        }
 
-      dariInput.value = tglA + 'T00:00';
-      sampaiInput.value = tglB + 'T23:59';
-      fpInst.close();
-      formFilter.submit();
-    }
+        function terapan() {
+          return {
+            dari: tgl(hv('dari')), sampai: tgl(hv('sampai'))
+          };
+        }
+        function salin() { draft = terapan(); }
+        function jumlah(d) {
+          return ((d.dari || d.sampai) ? 1 : 0);
+        }
+        function pesan(teks, err) {
+          if (!info) return;
+          info.textContent = teks;
+          info.classList.toggle('err', !!err);
+        }
 
-    function hapusRentang() {
-      dariInput.value = '';
-      sampaiInput.value = '';
-      fpInst.clear();
-      fpInst.close();
-      formFilter.submit();
-    }
+        function gambar() {
+          if (boxPreset) boxPreset.querySelectorAll('.fx-chip').forEach(function (c) {
+            var p = c.dataset.preset, r = rentang(p), aktif;
+            if (p === '') aktif = !draft.dari && !draft.sampai;
+            else aktif = r.dari === draft.dari && r.sampai === draft.sampai;
+            c.classList.toggle('on', aktif);
+          });
 
-    flatpickr(inputRange, {
-      mode: 'range',
-      locale: 'id',
-      dateFormat: 'Y-m-d',
-      defaultDate: tglAwal.length ? tglAwal : null,
-      disableMobile: true,
-      animate: true,
-      position: 'auto right',
-      onOpen: function () { document.body.classList.add('fp-open'); },
-      onClose: function () { document.body.classList.remove('fp-open'); },
-      onChange: function () { ringkasan(); },
-      onReady: function (selectedDates, dateStr, instance) {
-        fpInst = instance;
+          if (inDari) { inDari.value = draft.dari; inDari.max = draft.sampai || ''; }
+          if (inSampai) { inSampai.value = draft.sampai; inSampai.min = draft.dari || ''; }
 
-        const panel = document.createElement('div');
-        panel.className = 'fp-extra';
-        panel.innerHTML =
-          '<div class="fp-presets">' +
-          '<button type="button" data-p="today">Hari ini</button>' +
-          '<button type="button" data-p="yesterday">Kemarin</button>' +
-          '<button type="button" data-p="7">7 hari</button>' +
-          '<button type="button" data-p="month">Bulan ini</button>' +
-          '</div>' +
-          '<div class="fp-summary" id="fpSummary"></div>' +
-          '<div class="fp-footer">' +
-          '<button type="button" class="fp-btn-clear">Hapus</button>' +
-          '<button type="button" class="fp-btn-ok">Terapkan</button>' +
-          '</div>';
-        instance.calendarContainer.appendChild(panel);
+          var n = jumlah(draft);
+          pesan(n ? n + ' filter dipilih' : 'Belum ada filter', false);
+        }
 
-        elRingkasan = panel.querySelector('#fpSummary');
-        panel.querySelectorAll('.fp-presets button').forEach(function (b) {
-          b.addEventListener('click', function () { pilihPreset(b.dataset.p); });
+        function buka(b) {
+          panel.hidden = !b;
+          if (back) back.hidden = !b;
+          btn.setAttribute('aria-expanded', b ? 'true' : 'false');
+          if (b) { salin(); gambar(); }
+        }
+
+        function kirim(n) {
+          n = n || {};
+          hs('dari', n.dari ? n.dari + 'T00:00' : '');
+          hs('sampai', n.sampai ? n.sampai + 'T23:59' : '');
+          if (formFilter) formFilter.submit();
+        }
+
+        function renderAktif() {
+          var now = terapan(), n = jumlah(now);
+          btn.classList.toggle('active', n > 0);
+          if (badge) { badge.textContent = n; badge.hidden = n === 0; }
+          if (!boxAktif) return;
+
+          var items = [];
+          if (now.dari || now.sampai) items.push({ t: 'Periode: ' + teksTanggal(now), hapus: ['dari', 'sampai'] });
+
+          boxAktif.innerHTML = '';
+          boxAktif.hidden = items.length === 0;
+          items.forEach(function (it) {
+            var el = document.createElement('span');
+            el.className = 'fx-tag';
+            el.appendChild(document.createTextNode(it.t));
+            var x = document.createElement('button');
+            x.type = 'button';
+            x.setAttribute('aria-label', 'Hapus filter ' + it.t);
+            x.innerHTML = '&times;';
+            x.addEventListener('click', function () {
+              var d = terapan();
+              it.hapus.forEach(function (k) { d[k] = ''; });
+              kirim(d);
+            });
+            el.appendChild(x);
+            boxAktif.appendChild(el);
+          });
+        }
+
+        document.addEventListener('click', function (e) {
+          var t = e.target;
+          if (!t || !t.closest) return;
+          if (t.closest('#fxBtn')) { e.preventDefault(); buka(panel.hidden); return; }
+          if (t.closest('#fxClose') || t.closest('#fxBackdrop')) { buka(false); return; }
+          if (!panel.hidden && !wrap.contains(t)) buka(false);
+        }, true);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') buka(false); });
+
+        on(boxPreset, 'click', function (e) {
+          var c = e.target.closest('.fx-chip'); if (!c) return;
+          var r = rentang(c.dataset.preset);
+          draft.dari = r.dari; draft.sampai = r.sampai;
+          gambar();
         });
-        panel.querySelector('.fp-btn-clear').addEventListener('click', hapusRentang);
-        panel.querySelector('.fp-btn-ok').addEventListener('click', terapkanRentang);
+        
+        on(inDari, 'change', function () {
+          draft.dari = inDari.value;
+          if (draft.dari && draft.sampai && draft.dari > draft.sampai) draft.sampai = draft.dari;
+          gambar();
+        });
+        on(inSampai, 'change', function () {
+          draft.sampai = inSampai.value;
+          if (draft.dari && draft.sampai && draft.sampai < draft.dari) draft.dari = draft.sampai;
+          gambar();
+        });
 
-        ringkasan();
+        on($('fxApply'), 'click', function () { kirim(draft); });
+        on($('fxReset'), 'click', function () { kirim({}); });
+
+        salin();
+        gambar();
+        renderAktif();
       }
-    });
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+      else init();
+    })();
   </script>
 </body>
 </html>
