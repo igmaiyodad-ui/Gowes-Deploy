@@ -146,7 +146,8 @@ body.admin .panel.riwayat .table-wrap {
 body.admin .tbl,
 body.admin .panel.riwayat .tbl {
   width: 100%;
-  border-collapse: collapse;
+  min-width: 700px; /* Mencegah tabel squish/gepeng di HP */
+  border-collapse: collapse; /* Kunci agar tabel tidak blank */
   text-align: left;
 }
 body.admin .tbl th,
@@ -216,10 +217,30 @@ body.admin .tbl th.col-info {
   color: var(--gw-accent-d);
 }
 
-/* Modals (Logout) */
-.modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); display: none; align-items: center; justify-content: center; z-index: 9999; backdrop-filter: blur(3px); padding: 16px; }
-.modal-overlay.active { display: flex; }
-.modal-content { background: #fff; padding: 32px 24px; border-radius: 20px; width: 100%; max-width: 420px; text-align: center; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+/* Modals (Logout & Custom) */
+.modal-overlay, .custom-overlay { 
+  position: fixed; 
+  top: 0; left: 0; width: 100%; height: 100%; 
+  background: rgba(15, 23, 42, 0.6); 
+  display: none; 
+  align-items: center; 
+  justify-content: center; 
+  z-index: 99999; /* Z-index tinggi agar di atas sidebar dan elemen lain */
+  backdrop-filter: blur(3px); 
+  padding: 16px; 
+  transform: translateZ(0); /* Fix render bug di mobile */
+}
+.modal-overlay.active, .custom-overlay.active { display: flex; }
+
+.modal-content { 
+  background: #fff; 
+  padding: 32px 24px; 
+  border-radius: 20px; 
+  width: 100%; 
+  max-width: 420px; 
+  text-align: center; 
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); 
+}
 .modal-icon-wrapper { width: 64px; height: 64px; background: #fee2e2; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; }
 .modal-icon-wrapper svg { width: 32px; height: 32px; color: #ef4444; }
 .modal-title { font-size: 20px; font-weight: 700; color: var(--gw-text); margin: 0 0 12px 0; }
@@ -236,7 +257,17 @@ body.admin .tbl th.col-info {
   body.admin .topbar-a .pill { padding: 8px 18px; font-size: 13px; }
   body.admin .panel, body.admin .panel.riwayat { padding: 16px !important; border-radius: 16px; min-width: 0; }
   body.admin .panel-head { flex-direction: column; align-items: stretch; gap: 12px; }
+  
+  /* FIX TABEL DI MOBILE */
   body.admin .tbl th, body.admin .tbl td { white-space: nowrap; padding: 11px 12px; }
+  body.admin .table-wrap {
+    max-height: none !important; /* Biarkan body yang scroll vertikal */
+    overflow-y: visible !important;
+  }
+  body.admin .tbl th {
+    position: static !important; /* Matikan sticky header yang bikin blank */
+  }
+
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .stat { padding: 16px; border-radius: 16px; }
   .stat .v { font-size: 24px; }
@@ -606,6 +637,9 @@ span.flatpickr-weekday { color: #94a3b8; font-size: 12px; font-weight: 600; }
 .alert-success { background: #dcfce7; color: #15803d; padding: 12px 16px; border-radius: 12px; font-size: 13px; margin-bottom: 16px; font-weight: 500; }
 .alert-error { background: #fee2e2; color: #b91c1c; padding: 12px 16px; border-radius: 12px; font-size: 13px; margin-bottom: 16px; font-weight: 500; }
 
+/* Badge Status Tambahan */
+.badge-nonaktif { background: #fee2e2; color: #b91c1c; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; display: inline-block; text-align: center;}
+
 /* ==========================================
 6. MODAL DETAIL RIWAYAT / PEMINJAMAN / PENGEMBALIAN
    ========================================== */
@@ -613,13 +647,14 @@ span.flatpickr-weekday { color: #94a3b8; font-size: 12px; font-weight: 600; }
 .dm-overlay {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: 99999; /* Naikkan z-index agar selalu di atas */
   display: none;
   align-items: center;
   justify-content: center;
   padding: 16px;
   background: rgba(15, 23, 42, 0.45);
   backdrop-filter: blur(2px);
+  transform: translateZ(0); /* Mobile render fix */
 }
 #detailModal.dm-overlay.show,
 .dm-overlay.show {
@@ -688,4 +723,91 @@ span.flatpickr-weekday { color: #94a3b8; font-size: 12px; font-weight: 600; }
 @media (max-width: 420px) {
   #detailModal .dm-card { padding: 18px 20px 16px; }
   #detailModal .dm-row { grid-template-columns: 132px 1fr; font-size: 0.82rem; }
+}
+
+/* ==========================================
+7. SIDEBAR OTOMATIS MEMANJANG (berlaku untuk SEMUA halaman yang memakai .admin-shell)
+   ========================================== */
+@media (min-width: 901px) {
+  .admin-shell {
+    display: flex !important;
+    align-items: stretch !important; 
+    min-height: 100vh;
+  }
+  .admin-shell > .sidebar {
+    position: sticky !important; 
+    top: 0 !important;           
+    align-self: flex-start !important; 
+    height: 100vh !important;    
+    min-height: 100vh;
+    max-height: 100vh !important;
+    overflow-y: auto !important; 
+    flex-shrink: 0;
+    z-index: 10;                 
+  }
+  .admin-shell > .sidebar::-webkit-scrollbar {
+    width: 0px;
+    background: transparent;
+  }
+}
+
+/* ==========================================
+8. FILTER PEMINJAMAN: LAPISAN GELAP PENUH (backdrop)
+   ========================================== */
+.fx-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(15, 23, 42, 0.45) !important;
+  z-index: 999 !important;
+}
+.fx-backdrop[hidden] { display: none !important; }
+.fx-backdrop:not([hidden]) { display: block !important; }
+
+/* Panel filter tetap di atas lapisan gelap */
+.fx-panel { z-index: 1000; }
+
+/* Sidebar ikut menggelap dan tidak bisa diklik saat filter terbuka */
+body.admin .sidebar { transition: filter 0.2s ease; }
+body.admin.fx-open .sidebar {
+  filter: brightness(0.55);
+  pointer-events: none;
+}
+
+/* ==========================================
+9. PANEL FILTER TIDAK MEMANJANGKAN HALAMAN
+   ========================================== */
+.fx-panel {
+  position: fixed !important;
+  top: 96px !important;
+  right: 32px !important;
+  left: auto !important;
+  bottom: auto !important;
+  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px);
+  z-index: 1000;
+}
+.fx-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.fx-panel .fx-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.fx-panel .fx-head,
+.fx-panel .fx-foot {
+  flex: 0 0 auto;
+}
+
+/* Di layar kecil panel menjadi lembar penuh dari bawah */
+@media (max-width: 768px) {
+  .fx-panel {
+    top: auto !important;
+    right: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    max-height: 85dvh;
+    border-radius: 20px 20px 0 0;
+  }
 }

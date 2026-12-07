@@ -193,7 +193,7 @@ if ($filter_status !== '') {
                   <circle cx="9" cy="9" r="5.5" />
                   <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
-                <input id="cari" name="cari" type="search" placeholder="Cari NIM / Nama / Unit"
+                <input id="cari" name="cari" type="search" placeholder="Cari NIM / Nama"
                   aria-label="Cari NIM, Nama, atau Unit" value="<?= htmlspecialchars($search) ?>">
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>

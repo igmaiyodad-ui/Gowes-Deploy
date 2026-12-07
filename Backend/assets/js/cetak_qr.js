@@ -2,6 +2,46 @@
 // LOGIKA MODAL QR CODE & TAMBAH UNIT
 // ==========================================
 
+// ---------- Pemuat QR dengan retry + layanan cadangan ----------
+// Beberapa QR gagal muncul karena API gratis menolak request yang
+// dikirim bersamaan. Di sini setiap gambar yang gagal dicoba lagi,
+// lalu dialihkan ke layanan cadangan.
+function urlQr(provider, data, cacheBust) {
+    const d = encodeURIComponent(data);
+    let url;
+    if (provider === 0) {
+        url = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + d;
+    } else {
+        url = 'https://quickchart.io/qr?size=200&margin=1&text=' + d;
+    }
+    return cacheBust ? url + '&_=' + Date.now() : url;
+}
+
+function pasangRetryQr(img) {
+    const data = img.dataset.qr;
+    if (!data) return;
+
+    // urutan percobaan: layanan utama, cadangan, utama lagi, cadangan lagi
+    const urutan = [1, 0, 1, 0];
+    let percobaan = 0;
+
+    function coba() {
+        if (percobaan >= urutan.length) return; // menyerah, alt text tetap tampil
+        const provider = urutan[percobaan];
+        percobaan++;
+        setTimeout(function () {
+            img.src = urlQr(provider, data, true);
+        }, 400 * percobaan);
+    }
+
+    img.addEventListener('error', coba);
+
+    // Jika gambar sudah terlanjur gagal sebelum listener terpasang
+    if (img.complete && img.naturalWidth === 0) {
+        coba();
+    }
+}
+
 // ---------- Modal QR ----------
 function openQrModal() {
     const modal = document.getElementById('qrModal');
@@ -12,6 +52,12 @@ function openQrModal() {
         if (baru) {
             baru.scrollIntoView({ block: 'center' });
         }
+        // Muat ulang QR yang masih gagal saat modal dibuka
+        modal.querySelectorAll('.qr-card img[data-qr]').forEach(function (img) {
+            if (img.complete && img.naturalWidth === 0) {
+                img.src = urlQr(1, img.dataset.qr, true);
+            }
+        });
     }
 }
 
@@ -82,6 +128,9 @@ function closeFlash() {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
+    // Pasang retry untuk semua gambar QR
+    document.querySelectorAll('.qr-card img[data-qr]').forEach(pasangRetryQr);
+
     // Pesan otomatis hilang setelah 6 detik
     if (document.getElementById('flashMsg')) {
         setTimeout(closeFlash, 6000);

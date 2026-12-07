@@ -220,6 +220,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
     <link rel="stylesheet" href="../assets/css/cetak_qr.css">
     <!-- TAMBAHAN LINK CSS CUSTOM -->
     <link rel="stylesheet" href="../assets/css/custom.css">
+
 </head>
 
 <body class="admin" data-peran="admin" data-open-qr="<?= $added !== '' ? '1' : '0' ?>">
@@ -333,7 +334,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                                         <td><span class="chip <?= $kondisi_class ?>"><?= $kondisi_text ?></span></td>
                                         <td>
                                             <button type="button" class="btn-sm" style="cursor: pointer; border: none;"
-                                                onclick="openUbahModal(this)" 
+                                                onclick="openUbahModal(this)"
                                                 data-id="<?= (int) $row['id_sepeda'] ?>"
                                                 data-kode="<?= htmlspecialchars($row['kode_qr']) ?>"
                                                 data-shelter="<?= (int) $row['id_shelter'] ?>"
@@ -456,7 +457,9 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
                     $qrData = $baseUrl . '/mahasiswa/hasil_scan.php?qr=' . urlencode($row['kode_qr']);
                     ?>
                     <div class="qr-card <?= $row['kode_qr'] === $added ? 'qr-card-new' : '' ?>">
-                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=<?= urlencode($qrData) ?>" alt="QR <?= htmlspecialchars($row['kode_qr']) ?>">
+                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=<?= urlencode($qrData) ?>"
+                            data-qr="<?= htmlspecialchars($qrData, ENT_QUOTES) ?>"
+                            alt="QR <?= htmlspecialchars($row['kode_qr']) ?>">
                         <div class="qr-title"><?= htmlspecialchars($row['kode_qr']) ?></div>
                         <div class="qr-sub"><?= htmlspecialchars($row['nama_shelter']) ?></div>
                     </div>
@@ -488,6 +491,7 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
             </div>
         </div>
     </div>
+
 
     <script src="../assets/js/common.js"></script>
     <script src="../assets/js/logout-modal.js"></script>

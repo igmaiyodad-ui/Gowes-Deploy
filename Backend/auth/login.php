@@ -89,6 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['id_peminjam']    = $peminjam['id_peminjam'];
                 $_SESSION['nama']           = $peminjam['nama']; 
                 $_SESSION['no_identitas']   = $peminjam['no_identitas'];
+                $_SESSION['jenis_peminjam'] = $peminjam['jenis_peminjam'];
                 header("Location: ../mahasiswa/peminjaman.php"); 
                 exit;
             }
@@ -150,6 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <link rel="stylesheet" href="../assets/css/base.css">
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/login-mahasiswa.css">
+  
 
   <style>
     /* Memastikan logo GOWES mobile berada tepat di tengah tanpa mengubah posisi vertikal */

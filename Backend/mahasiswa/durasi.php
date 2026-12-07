@@ -20,7 +20,7 @@ $nama_user = $_SESSION['nama'];
 $inisial   = strtoupper(substr($nama_user, 0, 1));
 
 // ==========================================
-// 3. AMBIL DATA SEPEDA (PERBAIKAN UTAMA)
+// 3. AMBIL DATA SEPEDA
 // ==========================================
 // Menangkap parameter 'id' dari URL, atau 'kode_qr' sebagai cadangan
 $id_sepeda = isset($_GET['id']) ? (int)$_GET['id'] : 0;
@@ -35,7 +35,7 @@ try {
                                WHERE sp.id_sepeda = :id AND sp.status_ketersediaan = 'Tersedia'");
         $stmt->execute([':id' => $id_sepeda]);
     } else {
-        // Jika URL menggunakan ?kode_qr=GB-02
+        // Jika URL menggunakan ?kode_qr=GB02
         $stmt = $pdo->prepare("SELECT sp.id_sepeda, sp.kode_qr, sh.nama_shelter 
                                FROM sepeda sp 
                                JOIN shelter sh ON sp.id_shelter = sh.id_shelter 
@@ -55,7 +55,7 @@ try {
 }
 
 // Waktu saat ini format PHP (sebagai fallback awal)
-$waktu_sekarang = date('H:i');
+$waktu_sekarang = date('H.i');
 ?>
 
 <!doctype html>
@@ -75,7 +75,7 @@ $waktu_sekarang = date('H:i');
   <link rel="stylesheet" href="../assets/css/mahasiswa.css">
   
   <style>
-      /* --- PERBAIKAN JARAK (MARGIN) --- */
+      /* --- JARAK (MARGIN) --- */
       .durations {
           display: flex;
           gap: 10px;
@@ -99,6 +99,30 @@ $waktu_sekarang = date('H:i');
           background-color: var(--primary);
           color: white;
           border-color: var(--primary);
+      }
+      /* Durasi yang melewati batas 15.30 WIB */
+      .dur:disabled {
+          background-color: #ececf0;
+          color: #a8a8b8;
+          border-color: transparent;
+          cursor: not-allowed;
+          text-decoration: line-through;
+      }
+      /* Tombol lanjut saat belum ada durasi yang bisa dipilih */
+      #btn-lanjut:disabled {
+          opacity: .5;
+          cursor: not-allowed;
+      }
+      /* Pesan batas waktu */
+      .pesan-batas {
+          display: none;
+          margin: -8px 0 20px;
+          padding: 10px 14px;
+          border-radius: 12px;
+          background: #ffebee;
+          color: #c62828;
+          font-size: 13px;
+          line-height: 1.5;
       }
   </style>
 </head>
@@ -135,15 +159,20 @@ $waktu_sekarang = date('H:i');
       <p class="lead">Maksimal 3 jam dan tidak melewati pukul 15.30 WIB.</p>
 
       <form action="konfirmasi.php" method="POST" id="formPeminjaman">
-          <input type="hidden" name="id_sepeda" value="<?= $sepeda['id_sepeda'] ?>">
-          <input type="hidden" name="durasi_pinjam" id="input-durasi" value="1">
+          <input type="hidden" name="id_sepeda" value="<?= (int)$sepeda['id_sepeda'] ?>">
+          <!-- Diisi oleh JavaScript sesuai durasi yang masih valid; kosong bila tidak ada -->
+          <input type="hidden" name="durasi_pinjam" id="input-durasi" value="">
 
-          <!-- Tombol Durasi -->
+          <!-- Tombol Durasi (otomatis nonaktif bila batas pengembalian melewati 15.30 WIB) -->
           <div class="durations" id="pilih-durasi" role="group" aria-label="Durasi peminjaman">
-            <button type="button" class="dur active" data-durasi="1">1 jam</button>
+            <button type="button" class="dur" data-durasi="1">1 jam</button>
             <button type="button" class="dur" data-durasi="2">2 jam</button>
             <button type="button" class="dur" data-durasi="3">3 jam</button>
           </div>
+
+          <p class="pesan-batas" id="pesan-batas" role="alert">
+            Durasi tidak tersedia karena batas pengembalian akan melewati pukul 15.30 WIB. Silakan pinjam kembali pada jam operasional berikutnya.
+          </p>
 
           <!-- Card Detail -->
           <section class="card">
@@ -158,7 +187,7 @@ $waktu_sekarang = date('H:i');
             </div>
           </section>
 
-          <button type="submit" class="btn btn-primary" style="width:100%; border:none; cursor:pointer;">Lanjut ke konfirmasi</button>
+          <button type="submit" class="btn btn-primary" id="btn-lanjut" style="width:100%; border:none; cursor:pointer;" disabled>Lanjut ke konfirmasi</button>
       </form>
 
     </div>
@@ -166,72 +195,82 @@ $waktu_sekarang = date('H:i');
 
   <script src="../assets/js/common.js"></script>
   
-  
   <script>
       document.addEventListener("DOMContentLoaded", function() {
-          const buttons = document.querySelectorAll('.dur');
-          const batasText = document.getElementById('batas');
-          const waktuMulaiText = document.getElementById('waktu-mulai');
-          const inputDurasi = document.getElementById('input-durasi');
+          const BATAS_MENIT = 15 * 60 + 30; // 15.30 WIB dalam menit sejak 00.00
 
-          // Format waktu spesifik ke zona waktu Asia/Jakarta (WIB)
-          const formatterWIB = new Intl.DateTimeFormat('id-ID', {
+          const form          = document.getElementById('formPeminjaman');
+          const buttons       = document.querySelectorAll('.dur');
+          const batasText     = document.getElementById('batas');
+          const waktuMulaiTxt = document.getElementById('waktu-mulai');
+          const inputDurasi   = document.getElementById('input-durasi');
+          const btnLanjut     = document.getElementById('btn-lanjut');
+          const pesanBatas    = document.getElementById('pesan-batas');
+
+          // Ambil jam & menit WIB sebagai angka (aman dari perbedaan format pemisah jam)
+          const fmtWIB = new Intl.DateTimeFormat('en-GB', {
               timeZone: 'Asia/Jakarta',
               hour: '2-digit',
               minute: '2-digit',
-              hour12: false
+              hourCycle: 'h23'
           });
-
-          // Fungsi update waktu mulai secara realtime
-          function updateWaktuMulai() {
-              const now = new Date();
-              // Ganti titik dua (:) menjadi titik (.) agar formatnya 11.00
-              const formatted = formatterWIB.format(now).replace(':', '.');
-              waktuMulaiText.textContent = formatted + ' WIB';
+          function menitWIB(date) {
+              const p = fmtWIB.formatToParts(date);
+              const jam   = parseInt(p.find(x => x.type === 'hour').value, 10);
+              const menit = parseInt(p.find(x => x.type === 'minute').value, 10);
+              return jam * 60 + menit;
+          }
+          function teksJam(totalMenit) {
+              const m = ((totalMenit % 1440) + 1440) % 1440;
+              return String(Math.floor(m / 60)).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0') + ' WIB';
           }
 
-          // Fungsi hitung batas waktu berdasarkan durasi
-          function updateBatasWaktu(durasi) {
-              const now = new Date();
-              // Tambahkan durasi dalam milidetik (jam * 60 menit * 60 detik * 1000)
-              const batasDate = new Date(now.getTime() + (durasi * 60 * 60 * 1000));
-              
-              const formattedBatas = formatterWIB.format(batasDate).replace(':', '.');
-              batasText.textContent = formattedBatas + ' WIB';
+          // Cek ulang durasi mana yang masih boleh dipilih
+          function perbarui() {
+              const sekarang = menitWIB(new Date());
+              waktuMulaiTxt.textContent = teksJam(sekarang);
 
-              // Cek apakah melewati jam 15:30 WIB
-              const timeParts = formatterWIB.format(batasDate).split(':');
-              const jamBatas = parseInt(timeParts[0]);
-              const menitBatas = parseInt(timeParts[1]);
+              // Nonaktifkan durasi yang batas pengembaliannya melewati 15.30 WIB
+              const valid = [];
+              buttons.forEach(btn => {
+                  const d  = parseInt(btn.dataset.durasi, 10);
+                  const ok = sekarang + d * 60 <= BATAS_MENIT;
+                  btn.disabled = !ok;
+                  btn.setAttribute('aria-disabled', String(!ok));
+                  if (ok) valid.push(d);
+              });
 
-              if (jamBatas > 15 || (jamBatas === 15 && menitBatas > 30)) {
-                  batasText.style.color = 'red';
-                  batasText.style.fontWeight = 'bold';
-              } else {
-                  batasText.style.color = ''; 
-                  batasText.style.fontWeight = '';
-              }
+              // Pertahankan pilihan saat ini bila masih valid; kalau tidak, pakai durasi valid terkecil
+              let dipilih = parseInt(inputDurasi.value, 10) || 0;
+              if (!valid.includes(dipilih)) dipilih = valid.length ? valid[0] : 0;
+
+              inputDurasi.value = dipilih || '';
+              buttons.forEach(b => b.classList.toggle('active', parseInt(b.dataset.durasi, 10) === dipilih));
+
+              batasText.textContent = dipilih ? teksJam(sekarang + dipilih * 60) : '--.-- WIB';
+
+              // Tidak ada durasi yang valid: tombol lanjut mati dan pesan tampil
+              btnLanjut.disabled = !dipilih;
+              pesanBatas.style.display = dipilih ? 'none' : 'block';
           }
 
-          // Jalankan saat halaman pertama kali dimuat
-          updateWaktuMulai();
-          updateBatasWaktu(1); // Default 1 jam
-
-          // Update jam mulai setiap detik (realtime)
-          setInterval(updateWaktuMulai, 1000);
-
-          // Event listener saat tombol 1, 2, 3 jam diklik
+          // Pilih durasi
           buttons.forEach(btn => {
               btn.addEventListener('click', function() {
-                  buttons.forEach(b => b.classList.remove('active'));
-                  this.classList.add('active');
-
-                  const durasi = parseInt(this.getAttribute('data-durasi'));
-                  inputDurasi.value = durasi;
-
-                  updateBatasWaktu(durasi);
+                  if (this.disabled) return;
+                  inputDurasi.value = this.dataset.durasi;
+                  perbarui();
               });
           });
+
+          // Pengaman: jangan kirim form kalau belum ada durasi valid
+          form.addEventListener('submit', function(e) {
+              perbarui();
+              if (!inputDurasi.value) e.preventDefault();
+          });
+
+          perbarui();
+          setInterval(perbarui, 1000); // jam berjalan, status tombol ikut diperbarui
       });
   </script>
 

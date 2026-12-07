@@ -12,6 +12,7 @@ function bangun_grafik(PDO $pdo, string $mode): array
     $hr  = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
     $keys = [];
     $labels = [];
+    $labels_puncak = []; // label lengkap untuk kartu "teramai"
 
     if ($mode === 'tahun') {
         $fmt = 'YYYY-MM';
@@ -19,6 +20,7 @@ function bangun_grafik(PDO $pdo, string $mode): array
             $ts = strtotime(date('Y-m-01') . " -$i months");
             $keys[]   = date('Y-m', $ts);
             $labels[] = $bln[(int)date('n', $ts) - 1] . ' ' . date('y', $ts);
+            $labels_puncak[] = $bln[(int)date('n', $ts) - 1] . ' ' . date('Y', $ts);
         }
         $start  = $keys[0] . '-01';
         $satuan = 'bulan';
@@ -32,6 +34,7 @@ function bangun_grafik(PDO $pdo, string $mode): array
             $labels[] = ($mode === 'minggu')
                 ? $hr[(int)date('w', $ts)] . ' ' . date('j', $ts)
                 : date('j', $ts) . ' ' . $bln[(int)date('n', $ts) - 1];
+            $labels_puncak[] = date('j', $ts) . ' ' . $bln[(int)date('n', $ts) - 1];
         }
         $start  = $keys[0];
         $satuan = 'hari';
@@ -79,6 +82,17 @@ function bangun_grafik(PDO $pdo, string $mode): array
     $sering = array_values($units);
     usort($sering, fn($a, $b) => strnatcasecmp($a['label'], $b['label']));
 
+    // Puncak: hari teramai (mingguan/bulanan) atau bulan teramai (tahunan).
+    // Jika ada yang sama banyak, diambil yang paling baru.
+    $puncak = null;
+    $maks = 0;
+    foreach ($total as $i => $v) {
+        if ($v > 0 && $v >= $maks) {
+            $maks = $v;
+            $puncak = ['label' => $labels_puncak[$i], 'nilai' => $v];
+        }
+    }
+
     return [
         'labels'  => $labels,
         'satuan'  => $satuan,
@@ -87,6 +101,8 @@ function bangun_grafik(PDO $pdo, string $mode): array
         'shelter' => array_values($shelters),
         'pie'     => ['tepat' => $tepat, 'terlambat' => $telat],
         'sering'  => ['label' => array_column($sering, 'label'), 'nilai' => array_column($sering, 'total')],
+        'puncak'  => $puncak,
+        'judul_puncak' => ($mode === 'tahun') ? 'Bulan teramai' : 'Hari teramai',
     ];
 }
 
@@ -316,7 +332,7 @@ $grafik = [
           <div class="kpi"><div class="kk">Total peminjaman</div><div class="kv" id="kpiTotal">0</div><div class="ks" id="kpiTotalS">&nbsp;</div></div>
           <div class="kpi"><div class="kk">Rata-rata</div><div class="kv" id="kpiRata">0</div><div class="ks" id="kpiRataS">&nbsp;</div></div>
           <div class="kpi"><div class="kk">Tepat waktu</div><div class="kv" id="kpiTepat">-</div><div class="ks" id="kpiTepatS">&nbsp;</div></div>
-          <div class="kpi"><div class="kk">Puncak tertinggi</div><div class="kv" id="kpiPuncak">-</div><div class="ks" id="kpiPuncakS">&nbsp;</div></div>
+          <div class="kpi"><div class="kk" id="kpiPuncakK">Hari teramai</div><div class="kv" id="kpiPuncak">-</div><div class="ks" id="kpiPuncakS">&nbsp;</div></div>
         </div>
 
         <div class="chart-card">
@@ -371,6 +387,50 @@ $grafik = [
   <!-- DATA & SCRIPT GRAFIK -->
   <script>window.GRAFIK_DATA = <?= json_encode($grafik, JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
   <script src="../assets/js/grafik.js?v=<?= @filemtime(__DIR__ . '/../assets/js/grafik.js') ?: time() ?>"></script>
+
+  <!-- KARTU "TERAMAI": hari (mingguan/bulanan) atau bulan (tahunan) -->
+  <script>
+    (function () {
+      var data = window.GRAFIK_DATA;
+      var judul = document.getElementById('kpiPuncakK');
+      var nilai = document.getElementById('kpiPuncak');
+      var sub = document.getElementById('kpiPuncakS');
+      var tombol = document.querySelectorAll('.periode [data-periode]');
+      if (!data || !judul || !nilai || !sub) return;
+
+      function periodeAktif() {
+        var p = data['default'] || 'bulan';
+        tombol.forEach(function (b) {
+          if (b.classList.contains('on') || b.classList.contains('active') ||
+              b.classList.contains('is-active') || b.getAttribute('aria-pressed') === 'true') {
+            p = b.dataset.periode;
+          }
+        });
+        return p;
+      }
+
+      function tampil(p) {
+        var d = data[p];
+        if (!d) return;
+        judul.textContent = d.judul_puncak || 'Hari teramai';
+        if (d.puncak) {
+          nilai.textContent = d.puncak.label;                     // angka utama: tanggal / bulan
+          sub.textContent = d.puncak.nilai + ' peminjaman';       // sub-teks: jumlah
+        } else {
+          nilai.textContent = '-';
+          sub.textContent = 'belum ada data';
+        }
+      }
+
+      // Dijalankan sesudah grafik.js mengisi kartu, supaya hasilnya tidak tertimpa
+      function terapkan(p) { tampil(p); setTimeout(function () { tampil(p); }, 0); setTimeout(function () { tampil(p); }, 120); }
+
+      tombol.forEach(function (b) {
+        b.addEventListener('click', function () { terapkan(b.dataset.periode); });
+      });
+      terapkan(periodeAktif());
+    })();
+  </script>
 
   <script>
     function openLogoutModal() { document.getElementById('logoutModal').classList.add('active'); }
