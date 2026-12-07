@@ -22,18 +22,54 @@ $id_sepeda = (int) $_POST['id_sepeda'];
 $durasi = (int) $_POST['durasi_pinjam'];
 
 // ==========================================
-// PROSES KONFIRMASI (MAHASISWA MENGAJUKAN)
+// 1. AMBIL DATA & VALIDASI (DIPINDAHKAN KE ATAS)
+// ==========================================
+try {
+  $stmt = $pdo->prepare("SELECT sp.kode_qr, sh.nama_shelter 
+                           FROM sepeda sp 
+                           JOIN shelter sh ON sp.id_shelter = sh.id_shelter 
+                           WHERE sp.id_sepeda = :id");
+  $stmt->execute([':id' => $id_sepeda]);
+  $sepeda = $stmt->fetch();
+
+  if (!$sepeda) {
+    die("Data sepeda tidak ditemukan.");
+  }
+
+  $stmt_sanksi = $pdo->prepare("SELECT COUNT(*) FROM sanksi WHERE id_peminjam = :id AND CURRENT_DATE BETWEEN tgl_mulai AND tgl_selesai");
+  $stmt_sanksi->execute([':id' => $id_peminjam]);
+  $is_suspen = $stmt_sanksi->fetchColumn() > 0;
+
+  $jam_sekarang = date('H:i');
+  $hari_sekarang = date('N');
+  $is_hari_kerja = ($hari_sekarang >= 1 && $hari_sekarang <= 5);
+  $is_jam_kerja = ($jam_sekarang >= '08:00' && $jam_sekarang <= '15:30');
+  $is_operasional = ($is_hari_kerja && $is_jam_kerja);
+
+  $waktu_selesai = date('H:i', strtotime("+$durasi hours"));
+  $is_durasi_valid = ($waktu_selesai <= '15:30');
+  
+  // Variabel ini sekarang sudah siap sebelum dipakai di blok POST di bawah
+  $is_all_valid = (!$is_suspen && $is_operasional && $is_durasi_valid);
+
+} catch (PDOException $e) {
+  die("Error Database: " . $e->getMessage());
+}
+
+// ==========================================
+// 2. PROSES KONFIRMASI (MAHASISWA MENGAJUKAN)
 // ==========================================
 if (isset($_POST['action']) && $_POST['action'] === 'confirm') {
+  // Pengecekan sekarang berjalan dengan benar karena variabel sudah ada
   if (!$is_all_valid || $durasi < 1 || $durasi > 8) {
     echo "<script>alert('Syarat peminjaman tidak terpenuhi.'); window.location.href='scan.php';</script>";
     exit;
   }
+  
   try {
     $pdo->beginTransaction();
 
     // 1. Kunci sepeda secara atomik: hanya berhasil kalau masih 'Tersedia'.
-    //    RETURNING id_shelter dipakai untuk kolom id_shelter di tabel peminjaman (NOT NULL).
     $stmt_lock = $pdo->prepare("UPDATE sepeda
                                     SET status_ketersediaan = 'Dipinjam'
                                     WHERE id_sepeda = :id_sepeda AND status_ketersediaan = 'Tersedia'
@@ -48,8 +84,6 @@ if (isset($_POST['action']) && $_POST['action'] === 'confirm') {
     }
 
     // 2. Catat pengajuan peminjaman.
-    //    batas_kembali TIDAK diisi dari PHP: dihitung otomatis oleh trigger trg_batas_kembali
-    //    (waktu_mulai + durasi_pinjam jam). waktu_kembali default NULL.
     $waktu_sekarang = date('Y-m-d H:i:s');
 
     $sql_insert = "INSERT INTO peminjaman (id_peminjam, id_shelter, id_sepeda, waktu_mulai, durasi_pinjam, status_peminjaman)
@@ -75,38 +109,6 @@ if (isset($_POST['action']) && $_POST['action'] === 'confirm') {
     $pdo->rollBack();
     die("Gagal memproses peminjaman: " . $e->getMessage());
   }
-}
-
-// ==========================================
-// AMBIL DATA & VALIDASI
-// ==========================================
-try {
-  $stmt = $pdo->prepare("SELECT sp.kode_qr, sh.nama_shelter 
-                           FROM sepeda sp 
-                           JOIN shelter sh ON sp.id_shelter = sh.id_shelter 
-                           WHERE sp.id_sepeda = :id");
-  $stmt->execute([':id' => $id_sepeda]);
-  $sepeda = $stmt->fetch();
-
-  if (!$sepeda)
-    die("Data sepeda tidak ditemukan.");
-
-  $stmt_sanksi = $pdo->prepare("SELECT COUNT(*) FROM sanksi WHERE id_peminjam = :id AND CURRENT_DATE BETWEEN tgl_mulai AND tgl_selesai");
-  $stmt_sanksi->execute([':id' => $id_peminjam]);
-  $is_suspen = $stmt_sanksi->fetchColumn() > 0;
-
-  $jam_sekarang = date('H:i');
-  $hari_sekarang = date('N');
-  $is_hari_kerja = ($hari_sekarang >= 1 && $hari_sekarang <= 5);
-  $is_jam_kerja = ($jam_sekarang >= '08:00' && $jam_sekarang <= '15:30');
-  $is_operasional = ($is_hari_kerja && $is_jam_kerja);
-
-  $waktu_selesai = date('H:i', strtotime("+$durasi hours"));
-  $is_durasi_valid = ($waktu_selesai <= '15:30');
-  $is_all_valid = (!$is_suspen && $is_operasional && $is_durasi_valid);
-
-} catch (PDOException $e) {
-  die("Error Database: " . $e->getMessage());
 }
 ?>
 
