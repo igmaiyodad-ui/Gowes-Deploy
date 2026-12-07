@@ -23,7 +23,7 @@ if (!$is_admin && $id_shelter_petugas === 0) {
 }
 
 // ==========================================
-// KONFIRMASI PINJAM (Menunggu -> Dipinjam, unit jadi Dipinjam)
+// KONFIRMASI PINJAM (Menunggu -> Dipinjam)
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_pinjam'])) {
   if ($is_admin) {
@@ -82,64 +82,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_pinjam']))
 }
 
 // ==========================================
-// FILTER + AMBIL DATA PEMINJAMAN (Menunggu)
+// FILTER + AMBIL DATA PEMINJAMAN
 // ==========================================
 $search      = isset($_GET['search']) ? trim($_GET['search']) : (isset($_GET['cari']) ? trim($_GET['cari']) : '');
 $filter_unit = isset($_GET['unit']) ? trim($_GET['unit']) : '';
 
-function parseRentang($v) {
+function parseRentang(string $v): string
+{
   return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $v) ? $v : '';
 }
-$dari = parseRentang(isset($_GET['dari']) ? trim($_GET['dari']) : '');
+
+$dari   = parseRentang(isset($_GET['dari']) ? trim($_GET['dari']) : '');
 $sampai = parseRentang(isset($_GET['sampai']) ? trim($_GET['sampai']) : '');
-$label_rentang = '';
-if ($dari !== '' || $sampai !== '') {
-  $label_rentang = ($dari !== '' ? date('d/m/Y H:i', strtotime(str_replace('T', ' ', $dari))) : '...')
-    . ' s/d ' . ($sampai !== '' ? date('d/m/Y H:i', strtotime(str_replace('T', ' ', $sampai))) : '...');
+
+function ambilDataPeminjaman(PDO $pdo, string $status_target, bool $is_admin, int $id_shelter_petugas, string $search, string $filter_unit, string $dari, string $sampai): array
+{
+  $where_clauses = [
+    "p.waktu_kembali IS NULL",
+    "p.status_peminjaman = :status_target",
+  ];
+  $params = ['status_target' => $status_target];
+
+  if (!$is_admin) {
+    $where_clauses[] = "s.id_shelter = :id_shelter";
+    $params['id_shelter'] = $id_shelter_petugas;
+  }
+  if ($search !== '') {
+    $where_clauses[] = "(pm.no_identitas ILIKE :search OR pm.nama ILIKE :search OR s.kode_qr ILIKE :search)";
+    $params['search'] = "%$search%";
+  }
+  if ($filter_unit !== '') {
+    $where_clauses[] = "s.kode_qr = :unit";
+    $params['unit'] = $filter_unit;
+  }
+  if ($dari !== '') {
+    $where_clauses[] = "p.waktu_mulai >= :dari";
+    $params['dari'] = str_replace('T', ' ', $dari) . ':00';
+  }
+  if ($sampai !== '') {
+    $dt = new DateTime(str_replace('T', ' ', $sampai));
+    $dt->modify('+1 minute');
+    $where_clauses[] = "p.waktu_mulai < :sampai";
+    $params['sampai'] = $dt->format('Y-m-d H:i:s');
+  }
+
+  $where_sql = implode(" AND ", $where_clauses);
+  $sql = "SELECT p.id_peminjaman, p.waktu_mulai, p.batas_kembali, p.durasi_pinjam,
+                 pm.no_identitas, pm.nama, pm.no_telp, pm.jurusan, s.kode_qr, sh.nama_shelter
+          FROM peminjaman p
+          JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
+          JOIN sepeda s ON p.id_sepeda = s.id_sepeda
+          JOIN shelter sh ON s.id_shelter = sh.id_shelter
+          WHERE $where_sql
+          ORDER BY p.waktu_mulai DESC";
+
+  $stmt = $pdo->prepare($sql);
+  $stmt->execute($params);
+  return $stmt->fetchAll();
 }
 
-$where_clauses = [
-  "p.waktu_kembali IS NULL",
-  "p.status_peminjaman = 'Menunggu'",
-];
-$params = [];
-
-if (!$is_admin) {
-  $where_clauses[] = "s.id_shelter = :id_shelter";
-  $params['id_shelter'] = $id_shelter_petugas;
-}
-if ($search !== '') {
-  $where_clauses[] = "(pm.no_identitas ILIKE :search OR pm.nama ILIKE :search OR s.kode_qr ILIKE :search)";
-  $params['search'] = "%$search%";
-}
-if ($filter_unit !== '') {
-  $where_clauses[] = "s.kode_qr = :unit";
-  $params['unit'] = $filter_unit;
-}
-if ($dari !== '') {
-  $where_clauses[] = "p.waktu_mulai >= :dari";
-  $params['dari'] = str_replace('T', ' ', $dari) . ':00';
-}
-if ($sampai !== '') {
-  $dt = new DateTime(str_replace('T', ' ', $sampai));
-  $dt->modify('+1 minute');
-  $where_clauses[] = "p.waktu_mulai < :sampai";
-  $params['sampai'] = $dt->format('Y-m-d H:i:s');
-}
-
-$where_sql = implode(" AND ", $where_clauses);
-$sql = "SELECT p.id_peminjaman, p.waktu_mulai, p.batas_kembali, p.durasi_pinjam,
-               pm.no_identitas, pm.nama, pm.no_telp, pm.jurusan, s.kode_qr, sh.nama_shelter
-        FROM peminjaman p
-        JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
-        JOIN sepeda s ON p.id_sepeda = s.id_sepeda
-        JOIN shelter sh ON s.id_shelter = sh.id_shelter
-        WHERE $where_sql
-        ORDER BY p.waktu_mulai DESC";
-
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$peminjaman = $stmt->fetchAll();
+$peminjaman_menunggu = ambilDataPeminjaman($pdo, 'Menunggu', $is_admin, $id_shelter_petugas, $search, $filter_unit, $dari, $sampai);
+$peminjaman_aktif    = ambilDataPeminjaman($pdo, 'Dipinjam', $is_admin, $id_shelter_petugas, $search, $filter_unit, $dari, $sampai);
 
 // Daftar unit untuk filter
 if ($is_admin) {
@@ -165,63 +168,6 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
-  
-  <style>
-    /* ==========================================
-       STYLE TOMBOL AKSI (KTM & KONFIRMASI)
-       ========================================== */
-    .btn-action {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 8px 16px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      border: 1px solid transparent;
-      white-space: nowrap;
-    }
-
-    /* Tombol KTM (Default: Putih dengan border ungu) */
-    .btn-ktm {
-      background: #ffffff;
-      color: var(--gw-accent, #3b2fa6);
-      border-color: var(--gw-accent, #3b2fa6);
-    }
-    .btn-ktm:hover:not(:disabled) {
-      background: #f8fafc;
-    }
-    /* Tombol KTM (Setelah diklik: Hijau) */
-    .btn-ktm.success, 
-    .btn-ktm:disabled {
-      background: #dcfce7;
-      color: #15803d;
-      border-color: #dcfce7;
-      cursor: default;
-    }
-
-    /* Tombol Konfirmasi (Default: Ungu solid) */
-    .btn-konfirmasi {
-      background: var(--gw-accent, #3b2fa6);
-      color: #ffffff;
-      border-color: var(--gw-accent, #3b2fa6);
-    }
-    .btn-konfirmasi:hover:not(:disabled) {
-      background: var(--gw-accent-d, #2e2490);
-      border-color: var(--gw-accent-d, #2e2490);
-    }
-    /* Tombol Konfirmasi (Disabled: Abu-abu) */
-    .btn-konfirmasi:disabled {
-      background: #e2e8f0;
-      color: #94a3b8;
-      border-color: #e2e8f0;
-      cursor: not-allowed;
-    }
-  </style>
 </head>
 
 <body class="admin" data-peran="petugas">
@@ -252,7 +198,7 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
 
     <!-- ===== KONTEN UTAMA ===== -->
     <main class="main">
-      <header class="topbar-a" style="margin-bottom: 24px;">
+      <header class="topbar-a">
         <div>
           <h1 class="page-title">Peminjaman</h1>
           <p class="page-sub">Verifikasi bukti digital dan konfirmasi peminjaman</p>
@@ -260,19 +206,18 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
         <span class="pill"><?= $is_admin ? 'Admin' : 'Petugas - Satpam' ?></span>
       </header>
 
-      <section class="panel">
+      <!-- ===== PANEL 1: VERIFIKASI BUKTI ===== -->
+      <section class="panel panel-verifikasi <?= count($peminjaman_menunggu) > 0 ? 'has-rows' : '' ?>">
         <div class="panel-head">
           <h2>Verifikasi Bukti</h2>
           <div class="tools">
-            <!-- display:contents: isi form ikut tata letak .tools -->
             <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="unit" id="unitInput" value="<?= htmlspecialchars($filter_unit) ?>">
               <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- CARI (tekan Enter untuk mencari) -->
-              <label class="tool-search">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
+              <label class="tool-search-rect">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="none"
                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
                   aria-hidden="true">
                   <circle cx="9" cy="9" r="5.5" />
@@ -285,11 +230,13 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
 
               <!-- FILTER -->
               <div class="fx-wrap" id="fxWrap">
-                <button type="button" class="btn-sm solid filter-btn" id="fxBtn" aria-expanded="false"
+                <button type="button" class="btn-sm solid filter-btn rect" id="fxBtn" aria-expanded="false"
                   aria-controls="fxPanel">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
                     stroke-linejoin="round">
-                    <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+                    <line x1="4" y1="6" x2="20" y2="6" />
+                    <line x1="7" y1="12" x2="17" y2="12" />
+                    <line x1="10" y1="18" x2="14" y2="18" />
                   </svg>
                   Filter <span class="fp-badge" id="fxBadge" hidden>0</span>
                 </button>
@@ -357,26 +304,25 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
           </div>
         </div>
 
-        <!-- Chip filter aktif (diisi script di bawah) -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
-        <div class="table-wrap">
-          <table class="tbl">
-            <thead>
-              <tr>
-                <th>Nama</th>
-                <th>Unit</th>
-                <th>Waktu Peminjaman</th>
-                <th>Status</th>
-                <th style="text-align: center;">Aksi</th>
-                <th style="text-align: center;">Info</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php if (count($peminjaman) > 0): ?>
-                <?php foreach ($peminjaman as $row): ?>
+        <?php if (count($peminjaman_menunggu) > 0): ?>
+          <div class="table-wrap clean-wrap">
+            <table class="tbl tbl-clean">
+              <thead>
+                <tr>
+                  <th>Nama</th>
+                  <th>Unit</th>
+                  <th>Waktu Peminjaman</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                  <th>Info</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($peminjaman_menunggu as $row): ?>
                   <?php
-                  $jam_mulai  = date('H.i', strtotime($row['waktu_mulai']));
+                  $jam_mulai = date('H.i', strtotime($row['waktu_mulai']));
                   $detail = [
                     'nim'     => $row['no_identitas'],
                     'nama'    => $row['nama'],
@@ -391,39 +337,138 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
                   ];
                   ?>
                   <tr>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
-                    <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td data-label="Waktu Peminjaman" class="col-waktu"><?= $jam_mulai ?></td>
-                    <td data-label="Status"><span class="chip chip-info">Menunggu Pinjam</span></td>
-                    <td data-label="Aksi" style="text-align: center;">
+                    <td><?= htmlspecialchars($row['nama']) ?></td>
+                    <td class="unit-bold"><?= htmlspecialchars($row['kode_qr']) ?></td>
+                    <td><?= $jam_mulai ?></td>
+                    <td><span class="status-pill menunggu">Menunggu Pinjam</span></td>
+                    <td>
                       <?php if (!$is_admin): ?>
-                        <div class="actions" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
-                          
-                          <!-- Tombol KTM -->
+                        <div class="actions">
                           <button type="button" class="btn-action btn-ktm" onclick="terimaKTM(this)">KTM Diterima</button>
-                          
-                          <!-- Form Konfirmasi Pinjam -->
                           <form method="POST" action="" style="margin: 0;" onsubmit="return confirm('Serahkan sepeda?')">
                             <input type="hidden" name="konfirmasi_pinjam" value="<?= (int) $row['id_peminjaman'] ?>">
                             <button type="submit" class="btn-action btn-konfirmasi" disabled>Konfirmasi Pinjam</button>
                           </form>
-
                         </div>
                       <?php else: ?>
-                        <div class="actions" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                        <div class="actions">
                           <button type="button" class="btn-action btn-ktm" disabled>KTM Diterima</button>
                           <button type="button" class="btn-action btn-konfirmasi" disabled>Konfirmasi Pinjam</button>
                         </div>
                       <?php endif; ?>
                     </td>
-                    <td data-label="" class="col-info">
-                      <button type="button" class="btn-detail" data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="bukaDetail(this)">Detail</button>
+                    <td>
+                      <button type="button" class="btn-detail-soft"
+                        data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+                        onclick="bukaDetail(this)">Detail</button>
+                    </td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        <?php endif; ?>
+      </section>
+
+      <!-- ===== PANEL 2: PEMINJAMAN AKTIF ===== -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Peminjaman Aktif</h2>
+        </div>
+
+        <div class="table-wrap clean-wrap">
+          <table class="tbl tbl-clean" id="tblAktif">
+            <thead>
+              <tr>
+                <th class="sortable" data-col="0">
+                  <span class="th-sort-wrap">Nama
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="1">
+                  <span class="th-sort-wrap">Unit
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="2">
+                  <span class="th-sort-wrap">Waktu Peminjaman
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="3">
+                  <span class="th-sort-wrap">Sisa Waktu
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="4">
+                  <span class="th-sort-wrap">Status
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th>Aksi</th>
+                <th>Info</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyAktif">
+              <?php if (count($peminjaman_aktif) > 0): ?>
+                <?php
+                $now_ts = time();
+                foreach ($peminjaman_aktif as $row):
+                  $ts_mulai    = strtotime($row['waktu_mulai']);
+                  $ts_batas    = strtotime($row['batas_kembali']);
+                  $rentang_jam = date('H.i', $ts_mulai) . ' - ' . date('H.i', $ts_batas);
+
+                  $diff = $ts_batas - $now_ts;
+                  if ($diff < 0) {
+                    $late = abs($diff);
+                    $sisa_text    = sprintf('Lewat %d:%02d:%02d', floor($late / 3600), floor(($late % 3600) / 60), $late % 60);
+                    $status_label = 'Terlambat';
+                    $badge_cls    = 'terlambat';
+                  } elseif ($diff <= 2700) {
+                    $sisa_text    = sprintf('%02d:%02d:%02d', floor($diff / 3600), floor(($diff % 3600) / 60), $diff % 60);
+                    $status_label = 'Mendekati batas';
+                    $badge_cls    = 'mendekati';
+                  } else {
+                    $sisa_text    = sprintf('%02d:%02d:%02d', floor($diff / 3600), floor(($diff % 3600) / 60), $diff % 60);
+                    $status_label = 'Aktif';
+                    $badge_cls    = 'aktif';
+                  }
+
+                  $detail = [
+                    'nim'     => $row['no_identitas'],
+                    'nama'    => $row['nama'],
+                    'telp'    => $row['no_telp'] ?: '-',
+                    'jurusan' => $row['jurusan'] ?: '-',
+                    'unit'    => $row['kode_qr'],
+                    'shelter' => $row['nama_shelter'] ?: '-',
+                    'mulai'   => date('d/m/Y H.i', $ts_mulai),
+                    'batas'   => date('d/m/Y H.i', $ts_batas),
+                    'durasi'  => (int) $row['durasi_pinjam'] . ' jam',
+                    'status'  => $status_label,
+                  ];
+                ?>
+                  <tr data-batas="<?= $ts_batas ?>">
+                    <td><?= htmlspecialchars($row['nama']) ?></td>
+                    <td class="unit-bold"><?= htmlspecialchars($row['kode_qr']) ?></td>
+                    <td><?= $rentang_jam ?></td>
+                    <td class="col-sisa"><?= $sisa_text ?></td>
+                    <td class="col-status"><span class="status-pill <?= $badge_cls ?>"><?= $status_label ?></span></td>
+                    <td>
+                      <div class="actions">
+                        <button type="button" class="btn-action btn-konfirmasi" onclick="window.location.href='pengembalian.php?search=<?= urlencode($row['kode_qr']) ?>'">Konfirmasi Pinjam</button>
+                        <button type="button" class="btn-action btn-konfirmasi" onclick="window.location.href='pengembalian.php?search=<?= urlencode($row['no_identitas']) ?>'">KTM Diterima</button>
+                      </div>
+                    </td>
+                    <td>
+                      <button type="button" class="btn-detail-soft"
+                        data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+                        onclick="bukaDetail(this)">Detail</button>
                     </td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="6" data-label="" class="empty-state">Tidak ada peminjaman yang menunggu konfirmasi.</td>
+                  <td colspan="7">Tidak ada peminjaman aktif saat ini.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -483,20 +528,69 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
     // LOGIKA KTM DITERIMA
     // ==========================================
     function terimaKTM(btn) {
-      // Ubah style tombol KTM menjadi sukses (hijau) + icon check
       btn.classList.add('success');
       btn.innerHTML = 'KTM Diterima <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
       btn.disabled = true;
 
-      // Aktifkan tombol Konfirmasi Pinjam
       var container = btn.closest('div.actions');
       if (container) {
         var submitBtn = container.querySelector('.btn-konfirmasi');
-        if (submitBtn) {
-          submitBtn.disabled = false;
-        }
+        if (submitBtn) submitBtn.disabled = false;
       }
     }
+
+    // ==========================================
+    // COUNTDOWN SISA WAKTU REAL-TIME
+    // ==========================================
+    setInterval(function () {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const pad = n => (n < 10 ? '0' : '') + n;
+
+      document.querySelectorAll('#tbodyAktif tr[data-batas]').forEach(tr => {
+        const batas = parseInt(tr.dataset.batas, 10);
+        if (!batas) return;
+
+        const diff = batas - nowSec;
+        const sisaCell = tr.querySelector('.col-sisa');
+        const statusCell = tr.querySelector('.col-status');
+
+        if (diff < 0) {
+          const late = Math.abs(diff);
+          sisaCell.textContent = `Lewat ${Math.floor(late / 3600)}:${pad(Math.floor((late % 3600) / 60))}:${pad(late % 60)}`;
+          statusCell.innerHTML = '<span class="status-pill terlambat">Terlambat</span>';
+        } else {
+          sisaCell.textContent = `${pad(Math.floor(diff / 3600))}:${pad(Math.floor((diff % 3600) / 60))}:${pad(diff % 60)}`;
+          statusCell.innerHTML = diff <= 2700
+            ? '<span class="status-pill mendekati">Mendekati batas</span>'
+            : '<span class="status-pill aktif">Aktif</span>';
+        }
+      });
+    }, 1000);
+
+    // ==========================================
+    // SORTING KOLOM PEMINJAMAN AKTIF
+    // ==========================================
+    document.querySelectorAll('#tblAktif th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const tbody = document.getElementById('tbodyAktif');
+        const rows = Array.from(tbody.querySelectorAll('tr[data-batas]'));
+        if (!rows.length) return;
+
+        const col = Number(th.dataset.col);
+        const asc = !th.classList.contains('asc');
+        document.querySelectorAll('#tblAktif th.sortable').forEach(h => h.classList.remove('asc', 'desc'));
+        th.classList.add(asc ? 'asc' : 'desc');
+
+        rows.sort((a, b) => {
+          const tA = a.children[col].innerText.trim();
+          const tB = b.children[col].innerText.trim();
+          return asc
+            ? tA.localeCompare(tB, 'id', { numeric: true })
+            : tB.localeCompare(tA, 'id', { numeric: true });
+        });
+        rows.forEach(r => tbody.appendChild(r));
+      });
+    });
 
     const formFilter = document.getElementById('filterForm');
 
@@ -529,7 +623,7 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
       if (e.key === 'Escape') tutupDetail();
     });
 
-    // ---------- Filter panel peminjaman (adaptasi filter.js) ----------
+    // ---------- Filter panel peminjaman ----------
     (function () {
       'use strict';
       function $(id) { return document.getElementById(id); }
@@ -745,9 +839,8 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
       else init();
     })();
 
-    // ---------- Auto-refresh tiap 15 detik, kecuali saat popup/filter dipakai ----------
+    // ---------- Auto-refresh tiap 15 detik ----------
     setInterval(function () {
-      // Cek apakah ada modal terbuka, panel filter terbuka, atau user sedang mengetik
       const sibuk = document.querySelector('.dm-overlay.show, .modal-overlay.active, .fx-panel:not([hidden])')
         || (document.activeElement && document.activeElement.tagName === 'INPUT');
       if (!sibuk) location.reload();

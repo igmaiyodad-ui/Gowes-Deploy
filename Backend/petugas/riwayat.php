@@ -33,11 +33,6 @@ function parseRentang($v) {
 }
 $dari = parseRentang(isset($_GET['dari']) ? trim($_GET['dari']) : '');
 $sampai = parseRentang(isset($_GET['sampai']) ? trim($_GET['sampai']) : '');
-$label_rentang = '';
-if ($dari !== '' || $sampai !== '') {
-  $label_rentang = ($dari !== '' ? date('d/m/Y H:i', strtotime(str_replace('T', ' ', $dari))) : '...')
-    . ' s/d ' . ($sampai !== '' ? date('d/m/Y H:i', strtotime(str_replace('T', ' ', $sampai))) : '...');
-}
 
 // Filter shelter SELALU aktif
 $where_clauses = ["p.id_shelter = :id_shelter"];
@@ -65,15 +60,31 @@ if ($sampai !== '') {
 
 $where_sql = "WHERE " . implode(" AND ", $where_clauses);
 
-// 5. Ambil Data Riwayat
+// 5. Ambil Data Riwayat beserta Kondisi & Sanksi
 try {
   $sql = "SELECT p.*, pm.no_identitas, pm.nama, pm.no_telp, pm.jurusan,
-                 s.kode_qr, sh.nama_shelter, pt.username AS nama_petugas
+                 s.kode_qr, sh.nama_shelter,
+                 lk.nilai_ban, lk.nilai_rem, lk.nilai_rantai, lk.nilai_rangka_bodi,
+                 sk.tgl_mulai AS sanksi_mulai, sk.tgl_selesai AS sanksi_selesai
           FROM peminjaman p
           JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
           JOIN sepeda s ON p.id_sepeda = s.id_sepeda
           JOIN shelter sh ON p.id_shelter = sh.id_shelter
-          LEFT JOIN petugas pt ON p.id_petugas = pt.id_petugas
+          LEFT JOIN LATERAL (
+            SELECT nilai_ban, nilai_rem, nilai_rantai, nilai_rangka_bodi
+            FROM laporan_kondisi
+            WHERE id_peminjaman = p.id_peminjaman
+            ORDER BY id_laporankondisi DESC
+            LIMIT 1
+          ) lk ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT tgl_mulai, tgl_selesai
+            FROM sanksi
+            WHERE id_peminjam = p.id_peminjam
+              AND tgl_mulai >= DATE(p.waktu_mulai)
+            ORDER BY id_sanksi ASC
+            LIMIT 1
+          ) sk ON TRUE
           $where_sql
           ORDER BY p.waktu_mulai DESC";
   $stmt = $pdo->prepare($sql);
@@ -84,10 +95,28 @@ try {
 }
 
 $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
-function formatWaktu($ts) {
+
+function formatWaktu($ts, $durasi = 0) {
   global $bulan_indo;
   $t = strtotime($ts);
-  return date('j', $t) . ' ' . $bulan_indo[(int) date('n', $t)] . ' ' . date('Y', $t) . ' - ' . date('G', $t) . ' jam ' . date('H.i', $t) . ' WIB';
+  $jam_durasi = (int) $durasi > 0 ? (int) $durasi : (int) date('G', $t);
+  return date('j', $t) . ' ' . $bulan_indo[(int) date('n', $t)] . ' ' . date('Y', $t) . ' - ' . $jam_durasi . ' jam ' . date('H.i', $t) . ' WIB';
+}
+
+function formatTanggalDetail($ts) {
+  return date('d/m/Y H.i', strtotime($ts));
+}
+
+function formatDurasiDetail($mulai, $kembali, $durasi_jam) {
+  if (!empty($kembali)) {
+    $diff = max(0, strtotime($kembali) - strtotime($mulai));
+    $jam = (int) floor($diff / 3600);
+    $menit = (int) floor(($diff % 3600) / 60);
+    if ($jam > 0 && $menit > 0) return $jam . ' Jam ' . $menit . ' menit';
+    if ($jam > 0) return $jam . ' Jam';
+    return $menit . ' menit';
+  }
+  return ((int) $durasi_jam) . ' Jam';
 }
 ?>
 <!doctype html>
@@ -142,7 +171,7 @@ function formatWaktu($ts) {
 
     <!-- ===== KONTEN UTAMA ===== -->
     <main class="main">
-      <header class="topbar-a" style="margin-bottom: 24px;">
+      <header class="topbar-a">
         <div>
           <h1 class="page-title">Riwayat Peminjaman</h1>
           <p class="page-sub">Rekap peminjaman Go-bike di shelter <?= htmlspecialchars($nama_shelter_petugas) ?></p>
@@ -154,15 +183,14 @@ function formatWaktu($ts) {
         <div class="panel-head">
           <h2>Data Riwayat</h2>
           <div class="tools">
-            <!-- display:contents: isi form ikut tata letak .tools -->
             <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="status" id="statusInput" value="<?= htmlspecialchars($status_filter) ?>">
               <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- CARI (tekan Enter untuk mencari) -->
-              <label class="tool-search">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
+              <!-- CARI -->
+              <label class="tool-search-rect">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="none"
                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
                   aria-hidden="true">
                   <circle cx="9" cy="9" r="5.5" />
@@ -175,11 +203,13 @@ function formatWaktu($ts) {
 
               <!-- FILTER -->
               <div class="fx-wrap" id="fxWrap">
-                <button type="button" class="btn-sm solid filter-btn" id="fxBtn" aria-expanded="false"
+                <button type="button" class="btn-sm solid filter-btn rect" id="fxBtn" aria-expanded="false"
                   aria-controls="fxPanel">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
                     stroke-linejoin="round">
-                    <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+                    <line x1="4" y1="6" x2="20" y2="6" />
+                    <line x1="7" y1="12" x2="17" y2="12" />
+                    <line x1="10" y1="18" x2="14" y2="18" />
                   </svg>
                   Filter <span class="fp-badge" id="fxBadge" hidden>0</span>
                 </button>
@@ -241,32 +271,76 @@ function formatWaktu($ts) {
                   </div>
                 </div>
               </div>
+
+              <!-- EKSPOR -->
+              <div class="ekspor-wrap" id="eksporWrap">
+                <button type="button" class="btn-sm solid ekspor" id="eksporBtn" aria-expanded="false"
+                  aria-controls="eksporMenu" style="height: 38px; border-radius: 9px; padding: 0 16px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <path d="M12 18v-6" />
+                    <path d="m9 15 3-3 3 3" />
+                  </svg>
+                  Ekspor
+                  <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <ul class="filter-menu" id="eksporMenu" role="menu" hidden>
+                  <li role="menuitem" data-ekspor="csv">Ekspor Excel (.csv)</li>
+                  <li role="menuitem" data-ekspor="print">Cetak / Simpan PDF</li>
+                </ul>
+              </div>
             </form>
           </div>
         </div>
 
-        <!-- Chip filter aktif (diisi script di bawah) -->
+        <!-- Chip filter aktif -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
-        <div class="table-wrap">
-          <table class="tbl">
+        <div class="table-wrap clean-wrap" style="overflow-x: auto;">
+          <table class="tbl tbl-clean" id="tblRiwayat" style="min-width: 0; width: 100%; table-layout: auto;">
             <thead>
-              <tr>
-                <th>Nomor Identitas</th>
-                <th>Nama</th>
-                <th>Unit</th>
-                <th>Waktu Mulai</th>
-                <th>Waktu Kembali</th>
-                <th>Info</th>
+              <tr style="background: #f8f9fc;">
+                <th class="sortable" data-col="0" style="background: #f8f9fc; padding: 12px 8px; white-space: nowrap;">
+                  <span class="th-sort-wrap">Nomor Identitas
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="1" style="background: #f8f9fc; padding: 12px 8px;">
+                  <span class="th-sort-wrap">Nama
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="2" style="background: #f8f9fc; padding: 12px 8px; white-space: nowrap;">
+                  <span class="th-sort-wrap">Unit
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="3" style="background: #f8f9fc; padding: 12px 8px;">
+                  <span class="th-sort-wrap">Waktu Mulai
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="4" style="background: #f8f9fc; padding: 12px 8px;">
+                  <span class="th-sort-wrap">Waktu Kembali
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th style="background: #f8f9fc; padding: 12px 8px; text-align: center; white-space: nowrap;">Info</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="tbodyRiwayat">
               <?php if (count($riwayat) > 0): ?>
                 <?php foreach ($riwayat as $row): ?>
                   <?php
                   $selesai = !empty($row['waktu_kembali']);
-                  $waktu_mulai_str = formatWaktu($row['waktu_mulai']);
-                  $waktu_kembali_str = $selesai ? formatWaktu($row['waktu_kembali']) : 'Belum kembali';
+                  $durasi_jam = (int) $row['durasi_pinjam'];
+                  $waktu_mulai_str = formatWaktu($row['waktu_mulai'], $durasi_jam);
+                  $waktu_kembali_str = $selesai ? formatWaktu($row['waktu_kembali'], $durasi_jam) : 'Belum kembali';
 
                   if ($selesai) {
                     $terlambat = $row['status_keterlambatan'] === 'Terlambat';
@@ -285,6 +359,30 @@ function formatWaktu($ts) {
                     }
                   }
 
+                  // Hitung teks Sanksi
+                  $sanksi_text = 'Tidak ada';
+                  if ($terlambat) {
+                    if (!empty($row['sanksi_mulai']) && !empty($row['sanksi_selesai'])) {
+                      $hari = (int) round((strtotime($row['sanksi_selesai']) - strtotime($row['sanksi_mulai'])) / 86400);
+                      $sanksi_text = ($hari >= 3650) ? 'Blokir Permanen' : ('Suspen ' . max(1, $hari) . ' hari');
+                    } else {
+                      $sanksi_text = 'Suspen 3 hari';
+                    }
+                  }
+
+                  // Hitung teks Kondisi Go-bike
+                  $kondisi_text = '-';
+                  if ($row['nilai_ban'] !== null) {
+                    $rata = ((float) $row['nilai_ban'] + (float) $row['nilai_rem'] + (float) $row['nilai_rantai'] + (float) $row['nilai_rangka_bodi']) / 4;
+                    if ($rata >= 4) {
+                      $kondisi_text = 'Baik';
+                    } elseif ($rata >= 2.5) {
+                      $kondisi_text = 'Perlu perawatan';
+                    } else {
+                      $kondisi_text = 'Rusak';
+                    }
+                  }
+
                   $detail = [
                     'nim'     => $row['no_identitas'],
                     'nama'    => $row['nama'] ?: '-',
@@ -292,29 +390,29 @@ function formatWaktu($ts) {
                     'jurusan' => $row['jurusan'] ?: '-',
                     'unit'    => $row['kode_qr'],
                     'shelter' => $row['nama_shelter'] ?: '-',
-                    'petugas' => $row['nama_petugas'] ?: '-',
-                    'durasi'  => ((int) $row['durasi_pinjam']) . ' jam',
-                    'mulai'   => $waktu_mulai_str,
-                    'batas'   => formatWaktu($row['batas_kembali']),
-                    'kembali' => $waktu_kembali_str,
+                    'mulai'   => formatTanggalDetail($row['waktu_mulai']),
+                    'batas'   => formatTanggalDetail($row['batas_kembali']),
+                    'kembali' => $selesai ? formatTanggalDetail($row['waktu_kembali']) : 'Belum kembali',
+                    'durasi'  => formatDurasiDetail($row['waktu_mulai'], $row['waktu_kembali'], $durasi_jam),
                     'status'  => $status_label,
-                    'late'    => $terlambat,
+                    'sanksi'  => $sanksi_text,
+                    'kondisi' => $kondisi_text,
                   ];
                   ?>
-                  <tr>
-                    <td data-label="Nomor Identitas" class="nim"><?= htmlspecialchars($row['no_identitas']) ?></td>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
-                    <td data-label="Unit"><span class="unit-chip"><?= htmlspecialchars($row['kode_qr']) ?></span></td>
-                    <td data-label="Waktu Mulai" class="col-waktu"><?= $waktu_mulai_str ?></td>
-                    <td data-label="Waktu Kembali" class="col-waktu"><?= $waktu_kembali_str ?></td>
-                    <td data-label="" class="col-info">
-                      <button type="button" class="btn-detail" data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="bukaDetail(this)">Detail</button>
+                  <tr data-row="1" data-ts-mulai="<?= strtotime($row['waktu_mulai']) ?>" data-ts-kembali="<?= $selesai ? strtotime($row['waktu_kembali']) : 0 ?>">
+                    <td style="padding: 13px 8px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;"><?= htmlspecialchars($row['no_identitas']) ?></td>
+                    <td style="padding: 13px 8px; white-space: normal; word-break: break-word;"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td style="padding: 13px 8px; white-space: nowrap;"><span style="display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; background: var(--tint); color: var(--primary); font-size: 12px; font-weight: 700;"><?= htmlspecialchars($row['kode_qr']) ?></span></td>
+                    <td style="padding: 13px 8px; font-size: 13px; white-space: normal;"><?= $waktu_mulai_str ?></td>
+                    <td style="padding: 13px 8px; font-size: 13px; white-space: normal;"><?= $waktu_kembali_str ?></td>
+                    <td style="padding: 13px 8px; text-align: center; white-space: nowrap;">
+                      <button type="button" class="btn-detail-soft" style="padding: 5px 14px;" data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="bukaDetail(this)">Detail</button>
                     </td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="6" data-label="" class="empty-state">Tidak ada riwayat peminjaman yang sesuai.</td>
+                  <td colspan="6">Tidak ada riwayat peminjaman yang sesuai.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -326,26 +424,70 @@ function formatWaktu($ts) {
 
   <!-- MODAL DETAIL RIWAYAT -->
   <div class="dm-overlay" id="detailModal" aria-hidden="true">
-    <div class="dm-card" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
-      <div class="dm-head">
-        <h3 id="dmTitle">Detail Riwayat Peminjaman</h3>
+    <div class="dm-card" role="dialog" aria-modal="true" aria-labelledby="dmTitle"
+      style="max-width: 440px; border-radius: 22px; padding: 28px 32px 24px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);">
+      <div class="dm-head" style="text-align: center; margin-bottom: 22px;">
+        <h3 id="dmTitle" style="margin: 0; font-size: 20px; font-weight: 700; color: #36348e;">Detail Riwayat Peminjaman</h3>
       </div>
-      <div class="dm-list">
-        <div class="dm-row"><span>Nomor Identitas</span><span id="dmNim"></span></div>
-        <div class="dm-row"><span>Nama</span><span id="dmNama"></span></div>
-        <div class="dm-row"><span>No. Telepon</span><span id="dmTelp"></span></div>
-        <div class="dm-row"><span>Jurusan</span><span id="dmJurusan"></span></div>
-        <div class="dm-row"><span>Unit</span><span id="dmUnit"></span></div>
-        <div class="dm-row"><span>Shelter</span><span id="dmShelter"></span></div>
-        <div class="dm-row"><span>Petugas</span><span id="dmPetugas"></span></div>
-        <div class="dm-row"><span>Durasi Pinjam</span><span id="dmDurasi"></span></div>
-        <div class="dm-row"><span>Waktu Mulai</span><span id="dmMulai"></span></div>
-        <div class="dm-row"><span>Batas Kembali</span><span id="dmBatas"></span></div>
-        <div class="dm-row"><span>Waktu Kembali</span><span id="dmKembali"></span></div>
-        <div class="dm-row"><span>Status</span><span id="dmStatus"></span></div>
+      <div class="dm-list" style="display: flex; flex-direction: column; gap: 12px;">
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">No. Identitas</span>
+          <span id="dmNim" style="color: #111827; font-weight: 600; font-variant-numeric: tabular-nums;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Nama</span>
+          <span id="dmNama" style="color: #111827; font-weight: 600;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">No. Telp</span>
+          <span id="dmTelp" style="color: #111827; font-weight: 600; font-variant-numeric: tabular-nums;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Jurusan</span>
+          <span id="dmJurusan" style="color: #111827; font-weight: 600;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Unit</span>
+          <span id="dmUnit" style="color: #111827; font-weight: 600;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Shelter</span>
+          <span id="dmShelter" style="color: #111827; font-weight: 600;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Waktu Peminjaman</span>
+          <span id="dmMulai" style="color: #111827; font-weight: 600; font-variant-numeric: tabular-nums;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Batas Kembali</span>
+          <span id="dmBatas" style="color: #111827; font-weight: 600; font-variant-numeric: tabular-nums;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Waktu Pengembalian</span>
+          <span id="dmKembali" style="color: #111827; font-weight: 600; font-variant-numeric: tabular-nums;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Durasi</span>
+          <span id="dmDurasi" style="color: #111827; font-weight: 600;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Status</span>
+          <span id="dmStatus" style="color: #111827; font-weight: 600;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Sanksi</span>
+          <span id="dmSanksi" style="color: #111827; font-weight: 600;"></span>
+        </div>
+        <div class="dm-row" style="display: grid; grid-template-columns: 165px 1fr; align-items: baseline; padding: 0; border: 0; font-size: 14px;">
+          <span style="color: #6b7280; font-weight: 500;">Kondisi Go-bike</span>
+          <span id="dmKondisi" style="color: #111827; font-weight: 600;"></span>
+        </div>
       </div>
-      <div class="dm-foot">
-        <button type="button" onclick="tutupDetail()">Keluar</button>
+      <div class="dm-foot" style="margin-top: 24px;">
+        <button type="button" onclick="tutupDetail()"
+          style="width: 100%; height: 42px; border-radius: 999px; border: 1px solid #d1d5db; background: #ffffff; color: #111827; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);">
+          Tutup
+        </button>
       </div>
     </div>
   </div>
@@ -375,6 +517,102 @@ function formatWaktu($ts) {
   <script>
     const formFilter = document.getElementById('filterForm');
 
+    // ==========================================
+    // SORTING KOLOM RIWAYAT
+    // ==========================================
+    document.querySelectorAll('#tblRiwayat th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const tbody = document.getElementById('tbodyRiwayat');
+        const rows = Array.from(tbody.querySelectorAll('tr[data-row]'));
+        if (!rows.length) return;
+
+        const col = Number(th.dataset.col);
+        const asc = !th.classList.contains('asc');
+        document.querySelectorAll('#tblRiwayat th.sortable').forEach(h => h.classList.remove('asc', 'desc'));
+        th.classList.add(asc ? 'asc' : 'desc');
+
+        rows.sort((a, b) => {
+          if (col === 3) {
+            const tsA = Number(a.dataset.tsMulai || 0);
+            const tsB = Number(b.dataset.tsMulai || 0);
+            return asc ? tsA - tsB : tsB - tsA;
+          }
+          if (col === 4) {
+            const tsA = Number(a.dataset.tsKembali || 0);
+            const tsB = Number(b.dataset.tsKembali || 0);
+            return asc ? tsA - tsB : tsB - tsA;
+          }
+          const tA = a.children[col].innerText.trim();
+          const tB = b.children[col].innerText.trim();
+          return asc
+            ? tA.localeCompare(tB, 'id', { numeric: true })
+            : tB.localeCompare(tA, 'id', { numeric: true });
+        });
+        rows.forEach(r => tbody.appendChild(r));
+      });
+    });
+
+    // ==========================================
+    // EKSPOR CSV / PRINT PDF
+    // ==========================================
+    (function () {
+      const wrap = document.getElementById('eksporWrap');
+      const btn = document.getElementById('eksporBtn');
+      const menu = document.getElementById('eksporMenu');
+      if (!wrap || !btn || !menu) return;
+
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        const open = menu.hidden;
+        menu.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+
+      document.addEventListener('click', function (e) {
+        if (!wrap.contains(e.target)) {
+          menu.hidden = true;
+          btn.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      menu.addEventListener('click', function (e) {
+        const item = e.target.closest('[data-ekspor]');
+        if (!item) return;
+        menu.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+
+        const tipe = item.dataset.ekspor;
+        if (tipe === 'print') {
+          window.print();
+          return;
+        }
+        if (tipe === 'csv') {
+          const rows = Array.from(document.querySelectorAll('#tbodyRiwayat tr[data-row]'));
+          if (!rows.length) {
+            alert('Tidak ada data riwayat untuk diekspor.');
+            return;
+          }
+          const csvLines = ['Nomor Identitas,Nama,Unit,Waktu Mulai,Waktu Kembali'];
+          rows.forEach(tr => {
+            const cols = Array.from(tr.children).slice(0, 5).map(td => {
+              const txt = td.innerText.trim().replace(/"/g, '""');
+              return '"' + txt + '"';
+            });
+            csvLines.push(cols.join(','));
+          });
+          const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'riwayat-peminjaman-gowes.csv';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }
+      });
+    })();
+
     // ---------- Modal detail ----------
     const detailModal = document.getElementById('detailModal');
     function bukaDetail(btn) {
@@ -385,15 +623,13 @@ function formatWaktu($ts) {
       document.getElementById('dmJurusan').textContent = d.jurusan;
       document.getElementById('dmUnit').textContent = d.unit;
       document.getElementById('dmShelter').textContent = d.shelter;
-      document.getElementById('dmPetugas').textContent = d.petugas;
-      document.getElementById('dmDurasi').textContent = d.durasi;
       document.getElementById('dmMulai').textContent = d.mulai;
       document.getElementById('dmBatas').textContent = d.batas;
       document.getElementById('dmKembali').textContent = d.kembali;
-
-      const st = document.getElementById('dmStatus');
-      st.textContent = d.status;
-      st.className = 'st-badge ' + (d.late ? 'st-bad' : 'st-ok');
+      document.getElementById('dmDurasi').textContent = d.durasi;
+      document.getElementById('dmStatus').textContent = d.status;
+      document.getElementById('dmSanksi').textContent = d.sanksi;
+      document.getElementById('dmKondisi').textContent = d.kondisi;
 
       detailModal.classList.add('show');
       detailModal.setAttribute('aria-hidden', 'false');
@@ -409,7 +645,7 @@ function formatWaktu($ts) {
       if (e.key === 'Escape') tutupDetail();
     });
 
-    // ---------- Filter panel riwayat (adaptasi filter.js) ----------
+    // ---------- Filter panel riwayat ----------
     (function () {
       'use strict';
       function $(id) { return document.getElementById(id); }

@@ -126,13 +126,8 @@ $filter_unit = isset($_GET['unit']) ? trim($_GET['unit']) : '';
 function parseRentang($v) {
   return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $v) ? $v : '';
 }
-$dari = parseRentang(isset($_GET['dari']) ? trim($_GET['dari']) : '');
+$dari   = parseRentang(isset($_GET['dari']) ? trim($_GET['dari']) : '');
 $sampai = parseRentang(isset($_GET['sampai']) ? trim($_GET['sampai']) : '');
-$label_rentang = '';
-if ($dari !== '' || $sampai !== '') {
-  $label_rentang = ($dari !== '' ? date('d/m/Y H:i', strtotime(str_replace('T', ' ', $dari))) : '...')
-    . ' s/d ' . ($sampai !== '' ? date('d/m/Y H:i', strtotime(str_replace('T', ' ', $sampai))) : '...');
-}
 
 $where_clauses = [
   "p.waktu_kembali IS NULL",
@@ -185,13 +180,6 @@ if ($is_admin) {
   $stmt_u->execute(['sh' => $id_shelter_petugas]);
 }
 $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
-
-$nama_shelter_petugas = "";
-if (!$is_admin) {
-  $stmt_sh = $pdo->prepare("SELECT nama_shelter FROM shelter WHERE id_shelter = :id");
-  $stmt_sh->execute(['id' => $id_shelter_petugas]);
-  $nama_shelter_petugas = $stmt_sh->fetchColumn();
-}
 ?>
 <!doctype html>
 <html lang="id">
@@ -208,53 +196,6 @@ if (!$is_admin) {
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
-  <style>
-    .btn-konfirmasi {
-      padding: 6px 18px;
-      border: none;
-      border-radius: 999px;
-      background: var(--gw-accent);
-      color: #fff;
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.2s, box-shadow 0.2s;
-    }
-    .btn-konfirmasi:hover {
-      background: var(--gw-accent-d);
-      box-shadow: 0 4px 10px rgba(59, 47, 166, 0.25);
-    }
-    .btn-konfirmasi:disabled {
-      background: #e2e8f0;
-      color: #94a3b8;
-      cursor: not-allowed;
-      box-shadow: none;
-    }
-
-    /* Style untuk tombol KTM */
-    .btn-sm.ktm {
-      background: #f1f5f9;
-      color: #475569;
-      border: 1px solid #cbd5e1;
-      padding: 4px 12px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .btn-sm.ktm:hover {
-      background: #e2e8f0;
-    }
-    .btn-sm.ktm.success {
-      background: #dcfce7;
-      color: #15803d;
-      border-color: #86efac;
-      cursor: default;
-    }
-  </style>
 </head>
 
 <body class="admin" data-peran="petugas">
@@ -291,7 +232,7 @@ if (!$is_admin) {
 
     <!-- ===== KONTEN UTAMA ===== -->
     <main class="main">
-      <header class="topbar-a" style="margin-bottom: 24px;">
+      <header class="topbar-a">
         <div>
           <h1 class="page-title">Pengembalian</h1>
           <p class="page-sub">Verifikasi bukti digital dan konfirmasi pengembalian</p>
@@ -299,19 +240,19 @@ if (!$is_admin) {
         <span class="pill"><?= $is_admin ? 'Admin' : 'Petugas - Satpam' ?></span>
       </header>
 
-      <section class="panel">
+      <!-- ===== PANEL 1: VERIFIKASI BUKTI (SEARCH & FILTER) ===== -->
+      <section class="panel panel-verifikasi">
         <div class="panel-head">
           <h2>Verifikasi Bukti</h2>
           <div class="tools">
-            <!-- display:contents: isi form ikut tata letak .tools -->
             <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="unit" id="unitInput" value="<?= htmlspecialchars($filter_unit) ?>">
               <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- CARI (tekan Enter untuk mencari) -->
-              <label class="tool-search">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
+              <!-- CARI -->
+              <label class="tool-search-rect">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="none"
                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
                   aria-hidden="true">
                   <circle cx="9" cy="9" r="5.5" />
@@ -324,11 +265,13 @@ if (!$is_admin) {
 
               <!-- FILTER -->
               <div class="fx-wrap" id="fxWrap">
-                <button type="button" class="btn-sm solid filter-btn" id="fxBtn" aria-expanded="false"
+                <button type="button" class="btn-sm solid filter-btn rect" id="fxBtn" aria-expanded="false"
                   aria-controls="fxPanel">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
                     stroke-linejoin="round">
-                    <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+                    <line x1="4" y1="6" x2="20" y2="6" />
+                    <line x1="7" y1="12" x2="17" y2="12" />
+                    <line x1="10" y1="18" x2="14" y2="18" />
                   </svg>
                   Filter <span class="fp-badge" id="fxBadge" hidden>0</span>
                 </button>
@@ -396,50 +339,73 @@ if (!$is_admin) {
           </div>
         </div>
 
-        <!-- Chip filter aktif (diisi script di bawah) -->
+        <!-- Chip filter aktif -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
+      </section>
 
-        <div class="table-wrap">
-          <table class="tbl">
+      <!-- ===== PANEL 2: PENGEMBALIAN AKTIF ===== -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Pengembalian Aktif</h2>
+        </div>
+
+        <div class="table-wrap clean-wrap">
+          <table class="tbl tbl-clean" id="tblKembali">
             <thead>
               <tr>
-                <th>Nama</th>
-                <th>Unit</th>
-                <th>Waktu Pengembalian</th>
-                <th>Sisa waktu</th>
-                <th>Status</th>
-                <th style="text-align: center;">Aksi</th>
-                <th style="text-align: center;">Info</th>
+                <th class="sortable" data-col="0">
+                  <span class="th-sort-wrap">Nama
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="1">
+                  <span class="th-sort-wrap">Unit
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="2">
+                  <span class="th-sort-wrap">Waktu Peminjaman
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="3">
+                  <span class="th-sort-wrap">Sisa Waktu
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="4">
+                  <span class="th-sort-wrap">Status
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th>Aksi</th>
+                <th>Info</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="tbodyKembali">
               <?php if (count($pengembalian) > 0): ?>
-                <?php foreach ($pengembalian as $row): ?>
-                  <?php
-                  $batas_time = strtotime($row['batas_kembali']);
-                  $selisih    = $batas_time - time();
-                  $jam_batas  = date('H.i', $batas_time);
+                <?php
+                $now_ts = time();
+                foreach ($pengembalian as $row):
+                  $ts_mulai         = strtotime($row['waktu_mulai']);
+                  $ts_batas         = strtotime($row['batas_kembali']);
+                  $rentang_jam      = date('H.i', $ts_mulai) . ' - ' . date('H.i', $ts_batas);
                   $menunggu_kembali = ($row['status_peminjaman'] === 'Menunggu Kembali');
 
-                  if ($selisih < 0) {
-                    $diff = abs($selisih);
-                    $sisa_waktu_text = '<span class="sisa-late">Lewat ' . sprintf("%d:%02d:%02d", floor($diff / 3600), floor(($diff % 3600) / 60), $diff % 60) . '</span>';
-                    $chip_class = 'chip-bad';
-                    $chip_text  = 'Terlambat';
+                  $diff = $ts_batas - $now_ts;
+                  if ($diff < 0) {
+                    $late         = abs($diff);
+                    $sisa_text    = sprintf('Lewat %d:%02d:%02d', floor($late / 3600), floor(($late % 3600) / 60), $late % 60);
+                    $status_label = 'Terlambat';
+                    $badge_cls    = 'terlambat';
+                  } elseif ($diff <= 2700) {
+                    $sisa_text    = sprintf('%02d:%02d:%02d', floor($diff / 3600), floor(($diff % 3600) / 60), $diff % 60);
+                    $status_label = $menunggu_kembali ? 'Menunggu Kembali' : 'Mendekati batas';
+                    $badge_cls    = $menunggu_kembali ? 'menunggu' : 'mendekati';
                   } else {
-                    $sisa_waktu_text = '<span class="countdown" data-target="' . date('Y-m-d\TH:i:s', $batas_time) . '">...</span>';
-                    if ($selisih < 1800) {
-                      $chip_class = 'chip-warn';
-                      $chip_text  = 'Mendekati batas';
-                    } else {
-                      $chip_class = 'chip-ok';
-                      $chip_text  = 'Aktif';
-                    }
-                  }
-
-                  if ($menunggu_kembali && $selisih >= 0) {
-                    $chip_class = 'chip-info';
-                    $chip_text  = 'Menunggu Kembali';
+                    $sisa_text    = sprintf('%02d:%02d:%02d', floor($diff / 3600), floor(($diff % 3600) / 60), $diff % 60);
+                    $status_label = $menunggu_kembali ? 'Menunggu Kembali' : 'Aktif';
+                    $badge_cls    = $menunggu_kembali ? 'menunggu' : 'aktif';
                   }
 
                   $detail = [
@@ -449,45 +415,46 @@ if (!$is_admin) {
                     'jurusan' => $row['jurusan'] ?: '-',
                     'unit'    => $row['kode_qr'],
                     'shelter' => $row['nama_shelter'] ?: '-',
-                    'mulai'   => date('d/m/Y H.i', strtotime($row['waktu_mulai'])),
-                    'batas'   => date('d/m/Y H.i', $batas_time),
+                    'mulai'   => date('d/m/Y H.i', $ts_mulai),
+                    'batas'   => date('d/m/Y H.i', $ts_batas),
                     'durasi'  => (int) $row['durasi_pinjam'] . ' jam',
-                    'status'  => $chip_text,
+                    'status'  => $status_label,
                   ];
-                  ?>
-                  <tr>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
-                    <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td data-label="Waktu Pengembalian" class="col-waktu"><?= $jam_batas ?></td>
-                    <td data-label="Sisa waktu"><?= $sisa_waktu_text ?></td>
-                    <td data-label="Status"><span class="chip <?= $chip_class ?>"><?= $chip_text ?></span></td>
-                    <td data-label="Aksi" style="text-align: center;">
+                ?>
+                  <tr data-batas="<?= $ts_batas ?>" data-menunggu="<?= $menunggu_kembali ? '1' : '0' ?>">
+                    <td><?= htmlspecialchars($row['nama']) ?></td>
+                    <td class="unit-bold"><?= htmlspecialchars($row['kode_qr']) ?></td>
+                    <td><?= $rentang_jam ?></td>
+                    <td class="col-sisa"><?= $sisa_text ?></td>
+                    <td class="col-status"><span class="status-pill <?= $badge_cls ?>"><?= $status_label ?></span></td>
+                    <td>
                       <?php if (!$is_admin): ?>
-                        <div class="actions" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
-                          <!-- Tombol KTM -->
-                          <button type="button" class="btn-sm ktm" onclick="serahkanKTM(this)">KTM Diserahkan</button>
-                          
-                          <!-- Form Konfirmasi Kembali (Disabled awal) -->
+                        <div class="actions">
+                          <!-- Form Konfirmasi Kembali (Disabled sampai KTM Diserahkan diklik) -->
                           <form method="POST" action="" style="margin: 0;" onsubmit="return confirm('ACC pengembalian sepeda ini?')">
                             <input type="hidden" name="konfirmasi_kembali" value="<?= (int) $row['id_peminjaman'] ?>">
-                            <button type="submit" class="btn-konfirmasi" disabled>Konfirmasi Kembali</button>
+                            <button type="submit" class="btn-action btn-konfirmasi" disabled>Konfirmasi Kembali</button>
                           </form>
+                          <!-- Tombol KTM Diserahkan -->
+                          <button type="button" class="btn-action btn-konfirmasi" onclick="serahkanKTM(this)">KTM Diserahkan</button>
                         </div>
                       <?php else: ?>
-                        <div class="actions" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
-                          <button type="button" class="btn-sm ktm" disabled>KTM Diserahkan</button>
-                          <button type="button" class="btn-konfirmasi" disabled>Konfirmasi Kembali</button>
+                        <div class="actions">
+                          <button type="button" class="btn-action btn-konfirmasi" disabled>Konfirmasi Kembali</button>
+                          <button type="button" class="btn-action btn-konfirmasi" disabled>KTM Diserahkan</button>
                         </div>
                       <?php endif; ?>
                     </td>
-                    <td data-label="" class="col-info">
-                      <button type="button" class="btn-detail" data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="bukaDetail(this)">Detail</button>
+                    <td>
+                      <button type="button" class="btn-detail-soft"
+                        data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+                        onclick="bukaDetail(this)">Detail</button>
                     </td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="7" data-label="" class="empty-state">Tidak ada sepeda yang sedang dipinjam / menunggu pengembalian.</td>
+                  <td colspan="7">Tidak ada sepeda yang sedang dipinjam / menunggu pengembalian.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -542,7 +509,6 @@ if (!$is_admin) {
   </div>
 
   <script src="../assets/js/common.js"></script>
-  <script src="../assets/js/countdown.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
   <script src="../assets/js/loader.js"></script>
   <script>
@@ -550,12 +516,11 @@ if (!$is_admin) {
     // LOGIKA KTM DISERAHKAN
     // ==========================================
     function serahkanKTM(btn) {
-      // Ubah style tombol KTM menjadi sukses (hijau)
-      btn.classList.add('success');
-      btn.innerHTML = 'KTM Diserahkan ✓';
+      btn.classList.remove('btn-konfirmasi');
+      btn.classList.add('btn-ktm', 'success');
+      btn.innerHTML = 'KTM Diserahkan <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
       btn.disabled = true;
 
-      // Cari form konfirmasi di sebelahnya dan aktifkan tombol submitnya
       var container = btn.closest('div.actions');
       if (container) {
         var submitBtn = container.querySelector('button[type="submit"]');
@@ -564,6 +529,64 @@ if (!$is_admin) {
         }
       }
     }
+
+    // ==========================================
+    // COUNTDOWN SISA WAKTU REAL-TIME
+    // ==========================================
+    setInterval(function () {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const pad = n => (n < 10 ? '0' : '') + n;
+
+      document.querySelectorAll('#tbodyKembali tr[data-batas]').forEach(tr => {
+        const batas = parseInt(tr.dataset.batas, 10);
+        const menunggu = tr.dataset.menunggu === '1';
+        if (!batas) return;
+
+        const diff = batas - nowSec;
+        const sisaCell = tr.querySelector('.col-sisa');
+        const statusCell = tr.querySelector('.col-status');
+
+        if (diff < 0) {
+          const late = Math.abs(diff);
+          sisaCell.textContent = `Lewat ${Math.floor(late / 3600)}:${pad(Math.floor((late % 3600) / 60))}:${pad(late % 60)}`;
+          statusCell.innerHTML = '<span class="status-pill terlambat">Terlambat</span>';
+        } else {
+          sisaCell.textContent = `${pad(Math.floor(diff / 3600))}:${pad(Math.floor((diff % 3600) / 60))}:${pad(diff % 60)}`;
+          if (menunggu) {
+            statusCell.innerHTML = '<span class="status-pill menunggu">Menunggu Kembali</span>';
+          } else {
+            statusCell.innerHTML = diff <= 2700
+              ? '<span class="status-pill mendekati">Mendekati batas</span>'
+              : '<span class="status-pill aktif">Aktif</span>';
+          }
+        }
+      });
+    }, 1000);
+
+    // ==========================================
+    // SORTING KOLOM PENGEMBALIAN AKTIF
+    // ==========================================
+    document.querySelectorAll('#tblKembali th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const tbody = document.getElementById('tbodyKembali');
+        const rows = Array.from(tbody.querySelectorAll('tr[data-batas]'));
+        if (!rows.length) return;
+
+        const col = Number(th.dataset.col);
+        const asc = !th.classList.contains('asc');
+        document.querySelectorAll('#tblKembali th.sortable').forEach(h => h.classList.remove('asc', 'desc'));
+        th.classList.add(asc ? 'asc' : 'desc');
+
+        rows.sort((a, b) => {
+          const tA = a.children[col].innerText.trim();
+          const tB = b.children[col].innerText.trim();
+          return asc
+            ? tA.localeCompare(tB, 'id', { numeric: true })
+            : tB.localeCompare(tA, 'id', { numeric: true });
+        });
+        rows.forEach(r => tbody.appendChild(r));
+      });
+    });
 
     const formFilter = document.getElementById('filterForm');
 
@@ -596,7 +619,7 @@ if (!$is_admin) {
       if (e.key === 'Escape') tutupDetail();
     });
 
-    // ---------- Filter panel pengembalian (adaptasi filter.js) ----------
+    // ---------- Filter panel pengembalian ----------
     (function () {
       'use strict';
       function $(id) { return document.getElementById(id); }
@@ -814,7 +837,6 @@ if (!$is_admin) {
 
     // ---------- Auto-refresh tiap 15 detik, kecuali saat popup/filter dipakai ----------
     setInterval(function () {
-      // Cek apakah ada modal terbuka, panel filter terbuka, atau user sedang mengetik
       const sibuk = document.querySelector('.dm-overlay.show, .modal-overlay.active, .fx-panel:not([hidden])')
         || (document.activeElement && document.activeElement.tagName === 'INPUT');
       if (!sibuk) location.reload();

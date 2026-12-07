@@ -23,11 +23,6 @@ function parseTanggal($v) {
 }
 $dari = parseTanggal(isset($_GET['dari']) ? trim($_GET['dari']) : '');
 $sampai = parseTanggal(isset($_GET['sampai']) ? trim($_GET['sampai']) : '');
-$label_rentang = '';
-if ($dari !== '' || $sampai !== '') {
-  $label_rentang = ($dari !== '' ? date('d/m/Y', strtotime($dari)) : '...')
-    . ' s/d ' . ($sampai !== '' ? date('d/m/Y', strtotime($sampai)) : '...');
-}
 
 $where_clauses = [];
 $params = [];
@@ -116,7 +111,7 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
     </aside>
 
     <main class="main">
-      <header class="topbar-a" style="margin-bottom: 24px;">
+      <header class="topbar-a">
         <div>
           <h1 class="page-title">Laporan Kondisi</h1>
           <p class="page-sub">Laporan yang dikirim mahasiswa setelah pengembalian</p>
@@ -128,32 +123,33 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
         <div class="panel-head">
           <h2>Laporan Kondisi Go-bike</h2>
           <div class="tools">
-            <!-- display:contents: isi form ikut tata letak .tools -->
             <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="kondisi" id="kondisiInput" value="<?= htmlspecialchars($filter_kondisi) ?>">
               <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- CARI (tekan Enter untuk mencari) -->
-              <label class="tool-search">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
+              <!-- CARI -->
+              <label class="tool-search-rect">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="none"
                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
                   aria-hidden="true">
                   <circle cx="9" cy="9" r="5.5" />
                   <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
-                <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama / Unit"
-                  aria-label="Cari NIM, Nama, atau Unit" value="<?= htmlspecialchars($search) ?>">
+                <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama"
+                  aria-label="Cari NIM atau Nama" value="<?= htmlspecialchars($search) ?>">
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
               <!-- FILTER -->
               <div class="fx-wrap" id="fxWrap">
-                <button type="button" class="btn-sm solid filter-btn" id="fxBtn" aria-expanded="false"
+                <button type="button" class="btn-sm solid filter-btn rect" id="fxBtn" aria-expanded="false"
                   aria-controls="fxPanel">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
                     stroke-linejoin="round">
-                    <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+                    <line x1="4" y1="6" x2="20" y2="6" />
+                    <line x1="7" y1="12" x2="17" y2="12" />
+                    <line x1="10" y1="18" x2="14" y2="18" />
                   </svg>
                   Filter <span class="fp-badge" id="fxBadge" hidden>0</span>
                 </button>
@@ -202,25 +198,60 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                   </div>
                 </div>
               </div>
+
+              <!-- EKSPOR -->
+              <div class="ekspor-wrap" id="eksporWrap">
+                <button type="button" class="btn-sm solid ekspor" id="eksporBtn" aria-expanded="false"
+                  aria-controls="eksporMenu" style="height: 38px; border-radius: 9px; padding: 0 16px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <path d="M12 18v-6" />
+                    <path d="m9 15 3-3 3 3" />
+                  </svg>
+                  Ekspor
+                  <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <ul class="filter-menu" id="eksporMenu" role="menu" hidden>
+                  <li role="menuitem" data-ekspor="csv">Ekspor Excel (.csv)</li>
+                  <li role="menuitem" data-ekspor="print">Cetak / Simpan PDF</li>
+                </ul>
+              </div>
             </form>
           </div>
         </div>
 
-        <!-- Chip filter aktif (diisi script di bawah) -->
+        <!-- Chip filter aktif -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
-        <div class="table-wrap">
-          <table class="tbl">
+        <div class="table-wrap clean-wrap">
+          <table class="tbl tbl-clean" id="tblLaporan">
             <thead>
               <tr>
-                <th>Tanggal</th>
-                <th>Unit</th>
-                <th>Nama</th>
+                <th class="sortable" data-col="0">
+                  <span class="th-sort-wrap">Tanggal
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="1">
+                  <span class="th-sort-wrap">Unit
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
+                <th class="sortable" data-col="2">
+                  <span class="th-sort-wrap">Nama
+                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
+                  </span>
+                </th>
                 <th>Kondisi</th>
-                <th>Keterangan</th>
+                <th style="width: auto; text-align: left;">Keterangan</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="tbodyLaporan">
               <?php if (count($laporan) > 0): ?>
                 <?php foreach ($laporan as $row): ?>
                   <?php
@@ -229,27 +260,27 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
                   $rata = ($row['nilai_ban'] + $row['nilai_rem'] + $row['nilai_rantai'] + $row['nilai_rangka_bodi']) / 4;
 
                   if ($rata >= 4) {
-                    $chip_class = 'chip-ok';
+                    $badge_cls   = 'aktif';
                     $status_text = 'Baik';
                   } elseif ($rata >= 2.5) {
-                    $chip_class = 'chip-warn';
+                    $badge_cls   = 'mendekati';
                     $status_text = 'Perlu perawatan';
                   } else {
-                    $chip_class = 'chip-bad';
+                    $badge_cls   = 'terlambat';
                     $status_text = 'Rusak';
                   }
                   ?>
-                  <tr>
-                    <td data-label="Tanggal" class="col-waktu"><?= $tgl ?></td>
-                    <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
-                    <td data-label="Kondisi"><span class="chip <?= $chip_class ?>"><?= $status_text ?></span></td>
-                    <td data-label="Keterangan" style="white-space: normal; word-break: break-word;"><?= !empty($row['keterangan']) ? htmlspecialchars($row['keterangan']) : '-' ?></td>
+                  <tr data-row="1" data-ts="<?= $ts ?>">
+                    <td><?= $tgl ?></td>
+                    <td class="unit-bold"><?= htmlspecialchars($row['kode_qr']) ?></td>
+                    <td><?= htmlspecialchars($row['nama']) ?></td>
+                    <td><span class="status-pill <?= $badge_cls ?>"><?= $status_text ?></span></td>
+                    <td style="width: auto; text-align: left; white-space: normal; word-break: break-word;"><?= !empty($row['keterangan']) ? htmlspecialchars($row['keterangan']) : '-' ?></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="5" data-label="" class="empty-state">Belum ada laporan kondisi.</td>
+                  <td colspan="5">Belum ada laporan kondisi.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -284,7 +315,98 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
   <script>
     const formFilter = document.getElementById('filterForm');
 
-    // ---------- Filter panel laporan (adaptasi filter.js) ----------
+    // ==========================================
+    // SORTING KOLOM LAPORAN KONDISI
+    // ==========================================
+    document.querySelectorAll('#tblLaporan th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const tbody = document.getElementById('tbodyLaporan');
+        const rows = Array.from(tbody.querySelectorAll('tr[data-row]'));
+        if (!rows.length) return;
+
+        const col = Number(th.dataset.col);
+        const asc = !th.classList.contains('asc');
+        document.querySelectorAll('#tblLaporan th.sortable').forEach(h => h.classList.remove('asc', 'desc'));
+        th.classList.add(asc ? 'asc' : 'desc');
+
+        rows.sort((a, b) => {
+          if (col === 0) {
+            const tsA = Number(a.dataset.ts || 0);
+            const tsB = Number(b.dataset.ts || 0);
+            return asc ? tsA - tsB : tsB - tsA;
+          }
+          const tA = a.children[col].innerText.trim();
+          const tB = b.children[col].innerText.trim();
+          return asc
+            ? tA.localeCompare(tB, 'id', { numeric: true })
+            : tB.localeCompare(tA, 'id', { numeric: true });
+        });
+        rows.forEach(r => tbody.appendChild(r));
+      });
+    });
+
+    // ==========================================
+    // EKSPOR CSV / PRINT PDF
+    // ==========================================
+    (function () {
+      const wrap = document.getElementById('eksporWrap');
+      const btn = document.getElementById('eksporBtn');
+      const menu = document.getElementById('eksporMenu');
+      if (!wrap || !btn || !menu) return;
+
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        const open = menu.hidden;
+        menu.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+
+      document.addEventListener('click', function (e) {
+        if (!wrap.contains(e.target)) {
+          menu.hidden = true;
+          btn.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      menu.addEventListener('click', function (e) {
+        const item = e.target.closest('[data-ekspor]');
+        if (!item) return;
+        menu.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+
+        const tipe = item.dataset.ekspor;
+        if (tipe === 'print') {
+          window.print();
+          return;
+        }
+        if (tipe === 'csv') {
+          const rows = Array.from(document.querySelectorAll('#tbodyLaporan tr[data-row]'));
+          if (!rows.length) {
+            alert('Tidak ada data laporan untuk diekspor.');
+            return;
+          }
+          const csvLines = ['Tanggal,Unit,Nama,Kondisi,Keterangan'];
+          rows.forEach(tr => {
+            const cols = Array.from(tr.children).map(td => {
+              const txt = td.innerText.trim().replace(/"/g, '""');
+              return '"' + txt + '"';
+            });
+            csvLines.push(cols.join(','));
+          });
+          const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'laporan-kondisi-gowes.csv';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }
+      });
+    })();
+
+    // ---------- Filter panel laporan ----------
     (function () {
       'use strict';
       function $(id) { return document.getElementById(id); }
@@ -315,7 +437,7 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
 
         function pad(n) { return (n < 10 ? '0' : '') + n; }
         function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-        
+
         function rentang(p) {
           var t = new Date(), a = new Date();
           if (p === 'hari-ini') return { dari: iso(t), sampai: iso(t) };
@@ -343,8 +465,8 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
 
         function terapan() {
           return {
-            kondisi: hv('kondisi'), 
-            dari: hv('dari'), 
+            kondisi: hv('kondisi'),
+            dari: hv('dari'),
             sampai: hv('sampai')
           };
         }
