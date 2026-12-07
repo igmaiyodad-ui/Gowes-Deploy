@@ -164,39 +164,47 @@ try {
   <link rel="stylesheet" href="../assets/css/custom.css"> 
 
   <style>
-      /* =========================================
-         PERBAIKAN LAYOUT TOOLBAR
-         ========================================= */
+      /* ==========================================
+         PERBAIKAN LAYOUT (AGAR TIDAK NUMPUK)
+         ========================================== */
+      .panel-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap; /* Agar turun ke bawah jika layar sempit */
+          gap: 16px;
+          margin-bottom: 20px;
+      }
+
       .toolbar {
           display: flex;
           align-items: center;
           gap: 12px; /* Jarak antara tombol Add dan Search */
-          flex-wrap: wrap; /* Agar turun ke bawah jika layar terlalu kecil */
+          flex-wrap: wrap;
       }
 
       /* Style khusus halaman ini (Tombol & Search) */
       .btn-aesthetic {
           display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-          height: 36px; padding: 0 18px; border-radius: 10px;
-          font-size: 12.5px; font-weight: 700; cursor: pointer;
+          height: 38px; padding: 0 20px; border-radius: 10px;
+          font-size: 13px; font-weight: 700; cursor: pointer;
           transition: background 0.2s, box-shadow 0.2s; border: none;
           background: var(--gw-accent); color: #ffffff;
-          white-space: nowrap; /* Mencegah teks turun baris */
       }
       .btn-aesthetic:hover { background: var(--gw-accent-d); box-shadow: 0 4px 12px rgba(59, 47, 166, 0.25); }
-      .btn-aesthetic svg { width: 15px; height: 15px; }
+      .btn-aesthetic svg { width: 16px; height: 16px; }
 
       .search-form {
           display: flex; align-items: center; background: #fff;
           border: 1.5px solid var(--gw-accent); border-radius: 10px;
-          padding: 0 12px; height: 36px; width: 220px; max-width: 100%;
+          padding: 0 14px; height: 38px; width: 260px; max-width: 100%;
           transition: box-shadow 0.2s;
       }
       .search-form:focus-within { box-shadow: 0 0 0 3px rgba(59, 47, 166, 0.12); }
-      .search-form svg { color: var(--gw-accent); width: 16px; height: 16px; flex-shrink: 0; }
+      .search-form svg { color: var(--gw-accent); width: 18px; height: 18px; flex-shrink: 0; }
       .search-form input {
           border: none; background: transparent; outline: none; width: 100%;
-          margin-left: 8px; font-size: 13px; color: var(--gw-text);
+          margin-left: 10px; font-size: 13px; color: var(--gw-text);
       }
       .search-form input::placeholder { color: #a3a2bd; }
 
@@ -841,7 +849,7 @@ try {
       }
 
       // ==========================================
-      // FUNGSI AUTO-HIDE NOTIFIKASI (BARU)
+      // FUNGSI AUTO-HIDE NOTIFIKASI
       // ==========================================
       document.addEventListener("DOMContentLoaded", function() {
           // Mencari semua elemen dengan class alert-success atau alert-error
