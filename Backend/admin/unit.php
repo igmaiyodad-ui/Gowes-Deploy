@@ -42,7 +42,9 @@ function kodeBerikutnya(PDO $pdo): string
     return str_pad((string) ($max + 1), 2, '0', STR_PAD_LEFT);
 }
 
+// ==========================================
 // 3. PROSES TAMBAH UNIT (POST)
+// ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'tambah_unit') {
     try {
         if (!hash_equals($_SESSION['csrf'], $_POST['csrf'] ?? '')) {
@@ -97,7 +99,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'tambah_
     }
 }
 
+// ==========================================
 // 3b. PROSES UBAH UNIT (POST)
+// ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'ubah_unit') {
     try {
         if (!hash_equals($_SESSION['csrf'], $_POST['csrf'] ?? '')) {
@@ -148,8 +152,9 @@ $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 $added = $_GET['added'] ?? '';
 
-// 4. Ambil Data Unit
-// status_tampil dihitung dari peminjaman aktif, jadi tidak bergantung pada kolom yang bisa nyangkut
+// ==========================================
+// 4. AMBIL DATA UNIT
+// ==========================================
 try {
     $sql = "SELECT s.id_sepeda, s.id_shelter, s.kode_qr, sh.nama_shelter, sh.lokasi,
                    CASE
@@ -177,14 +182,20 @@ try {
 
     // Filter dari dashboard: ?status=Tersedia  dan/atau  ?shelter=ID
     $f_status = $_GET['status'] ?? '';
-    if (!in_array($f_status, ['Tersedia', 'Dipinjam', 'Perawatan'], true)) $f_status = '';
+    if (!in_array($f_status, ['Tersedia', 'Dipinjam', 'Perawatan'], true)) {
+        $f_status = '';
+    }
+    
     $f_shelter = (int) ($_GET['shelter'] ?? 0);
     $f_label = [];
     $units_tampil = $units;
+    
     if ($f_shelter > 0) {
         $units_tampil = array_values(array_filter($units_tampil, fn($x) => (int) $x['id_shelter'] === $f_shelter));
         foreach ($shelters as $shl) {
-            if ((int) $shl['id_shelter'] === $f_shelter) $f_label[] = $shl['nama_shelter'];
+            if ((int) $shl['id_shelter'] === $f_shelter) {
+                $f_label[] = $shl['nama_shelter'];
+            }
         }
     }
     if ($f_status !== '') {
@@ -218,9 +229,58 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
     <link rel="stylesheet" href="../assets/css/panel.css">
     <link rel="stylesheet" href="../assets/css/loader.css">
     <link rel="stylesheet" href="../assets/css/cetak_qr.css">
-    <!-- TAMBAHAN LINK CSS CUSTOM -->
     <link rel="stylesheet" href="../assets/css/custom.css">
 
+    <style>
+        /* ==========================================
+           FIX MUTLAK: PAKSA TABEL TETAP HORIZONTAL
+           ========================================== */
+        .table-responsive {
+            width: 100% !important;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch !important;
+            display: block !important;
+        }
+
+        .table-responsive .tbl {
+            display: table !important;
+            width: 100% !important;
+            min-width: 800px !important; /* Lebar minimum agar kolom tidak mengecil */
+            table-layout: auto !important;
+            margin: 0 !important;
+            border-collapse: collapse !important;
+        }
+
+        .table-responsive .tbl thead {
+            display: table-header-group !important;
+        }
+        
+        .table-responsive .tbl tbody {
+            display: table-row-group !important;
+        }
+        
+        .table-responsive .tbl tr {
+            display: table-row !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            border: none !important;
+            background: transparent !important;
+        }
+
+        .table-responsive .tbl th,
+        .table-responsive .tbl td {
+            display: table-cell !important;
+            text-align: left !important;
+            white-space: nowrap !important;
+            padding: 12px 14px !important;
+            border-bottom: 1px solid #ecebf4 !important;
+        }
+
+        /* Sembunyikan elemen label yang dibuat otomatis oleh css card-mode */
+        .table-responsive .tbl td::before {
+            display: none !important;
+        }
+    </style>
 </head>
 
 <body class="admin" data-peran="admin" data-open-qr="<?= $added !== '' ? '1' : '0' ?>">
@@ -491,7 +551,6 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
             </div>
         </div>
     </div>
-
 
     <script src="../assets/js/common.js"></script>
     <script src="../assets/js/logout-modal.js"></script>

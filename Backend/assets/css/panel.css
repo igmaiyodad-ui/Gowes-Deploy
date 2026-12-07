@@ -163,6 +163,7 @@ body.admin {
 
 .table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table.tbl {
@@ -546,8 +547,7 @@ button.btn-sm {
 
 
 /* ---------- TABEL RESPONSIVE (HP) ----------
-   Di layar <= 640px, setiap baris tabel jadi satu kartu; nama kolom diambil dari
-   atribut data-label di tiap <td> (diisi otomatis oleh js/tabel.js). */
+   KITA UBAH DI SINI: Jangan jadikan card, tapi tetap tabel horizontal yang bisa di-scroll */
 @media (max-width: 640px) {
   .main {
     padding: 20px 16px 32px;
@@ -602,62 +602,49 @@ button.btn-sm {
     font-size: 13px;
   }
 
+  /* MENGUBAH PERILAKU TABEL DI HP */
   .table-wrap {
-    overflow-x: visible;
+    overflow-x: auto !important; /* Wajib bisa discroll ke samping */
+    -webkit-overflow-scrolling: touch;
   }
 
-  table.tbl,
-  .tbl tbody,
-  .tbl tr,
-  .tbl td {
-    display: block;
-    width: 100%;
+  table.tbl {
+    min-width: 800px; /* Lebar minimal agar tidak mengecil */
+    display: table !important;
   }
 
   .tbl thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
+    display: table-header-group !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    clip: auto !important;
   }
 
-  .tbl tbody tr {
-    background: var(--surface);
-    border-radius: 14px;
-    padding: 6px 14px;
-    margin-top: 10px;
+  .tbl tbody {
+    display: table-row-group !important;
+  }
+
+  .tbl tr {
+    display: table-row !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin-top: 0 !important;
   }
 
   .tbl td {
-    height: auto;
-    min-height: 36px;
-    padding: 8px 0;
-    white-space: normal;
-    line-height: 1.5;
+    display: table-cell !important;
+    height: 46px !important;
+    padding: 12px 12px 12px 0 !important;
+    white-space: nowrap !important;
+    text-align: left !important;
+    border-bottom: 1px solid var(--line) !important;
   }
 
-  .tbl tbody tr td:not(:last-child) {
-    border-bottom: 1px solid var(--line);
-  }
-
-  .tbl tbody tr td:last-child {
-    border-bottom: 0;
-  }
-
+  /* Sembunyikan pseudo-element data-label agar kolom tidak bertumpuk */
   .tbl td::before {
-    content: attr(data-label);
-    display: inline-block;
-    width: 42%;
-    padding-right: 10px;
-    vertical-align: top;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .tbl td[data-label=""]::before {
-    display: none;
+    display: none !important;
   }
 }
 
@@ -1021,27 +1008,6 @@ td .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     width: 100%; height: 40px; justify-content: center; border-radius: 10px;
   }
   .ekspor-wrap .filter-menu { right: 0; left: 0; min-width: 0; }
-
-  /* Kartu data: label di kiri, nilai di kanan, tidak terpotong */
-  .tbl tbody tr { padding: 4px 14px; margin-top: 12px; }
-  .tbl td {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    text-align: right;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-  }
-  .tbl td::before {
-    flex: 0 0 40%;
-    width: auto;
-    padding-right: 0;
-    text-align: left;
-  }
-  /* Baris tombol Detail: rata tengah penuh */
-  .tbl td[data-label=""] { justify-content: center; text-align: center; padding: 10px 0 8px; }
-  .tbl td[data-label=""] .btn-sm { width: 100%; height: 36px; line-height: 36px; text-align: center; }
 
   /* Panel filter (bottom sheet) */
   .fx-head { padding: 16px 16px 10px; }

@@ -232,6 +232,28 @@ if (!$is_admin) {
       cursor: not-allowed;
       box-shadow: none;
     }
+
+    /* Style untuk tombol KTM */
+    .btn-sm.ktm {
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-sm.ktm:hover {
+      background: #e2e8f0;
+    }
+    .btn-sm.ktm.success {
+      background: #dcfce7;
+      color: #15803d;
+      border-color: #86efac;
+      cursor: default;
+    }
   </style>
 </head>
 
@@ -441,12 +463,21 @@ if (!$is_admin) {
                     <td data-label="Status"><span class="chip <?= $chip_class ?>"><?= $chip_text ?></span></td>
                     <td data-label="Aksi" style="text-align: center;">
                       <?php if (!$is_admin): ?>
-                        <form method="POST" action="" style="margin: 0;" onsubmit="return confirm('ACC pengembalian sepeda ini?')">
-                          <input type="hidden" name="konfirmasi_kembali" value="<?= (int) $row['id_peminjaman'] ?>">
-                          <button type="submit" class="btn-konfirmasi">Konfirmasi Kembali</button>
-                        </form>
+                        <div class="actions" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                          <!-- Tombol KTM -->
+                          <button type="button" class="btn-sm ktm" onclick="serahkanKTM(this)">KTM Diserahkan</button>
+                          
+                          <!-- Form Konfirmasi Kembali (Disabled awal) -->
+                          <form method="POST" action="" style="margin: 0;" onsubmit="return confirm('ACC pengembalian sepeda ini?')">
+                            <input type="hidden" name="konfirmasi_kembali" value="<?= (int) $row['id_peminjaman'] ?>">
+                            <button type="submit" class="btn-konfirmasi" disabled>Konfirmasi Kembali</button>
+                          </form>
+                        </div>
                       <?php else: ?>
-                        <button type="button" class="btn-konfirmasi" disabled>Konfirmasi Kembali</button>
+                        <div class="actions" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                          <button type="button" class="btn-sm ktm" disabled>KTM Diserahkan</button>
+                          <button type="button" class="btn-konfirmasi" disabled>Konfirmasi Kembali</button>
+                        </div>
                       <?php endif; ?>
                     </td>
                     <td data-label="" class="col-info">
@@ -515,6 +546,25 @@ if (!$is_admin) {
   <script src="../assets/js/logout-modal.js"></script>
   <script src="../assets/js/loader.js"></script>
   <script>
+    // ==========================================
+    // LOGIKA KTM DISERAHKAN
+    // ==========================================
+    function serahkanKTM(btn) {
+      // Ubah style tombol KTM menjadi sukses (hijau)
+      btn.classList.add('success');
+      btn.innerHTML = 'KTM Diserahkan ✓';
+      btn.disabled = true;
+
+      // Cari form konfirmasi di sebelahnya dan aktifkan tombol submitnya
+      var container = btn.closest('div.actions');
+      if (container) {
+        var submitBtn = container.querySelector('button[type="submit"]');
+        if (submitBtn) {
+          submitBtn.disabled = false;
+        }
+      }
+    }
+
     const formFilter = document.getElementById('filterForm');
 
     // ---------- Modal detail ----------

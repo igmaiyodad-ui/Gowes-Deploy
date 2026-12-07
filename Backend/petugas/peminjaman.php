@@ -24,7 +24,6 @@ if (!$is_admin && $id_shelter_petugas === 0) {
 
 // ==========================================
 // KONFIRMASI PINJAM (Menunggu -> Dipinjam, unit jadi Dipinjam)
-// Pengembalian dilakukan di halaman pengembalian.php
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_pinjam'])) {
   if ($is_admin) {
@@ -48,7 +47,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_pinjam']))
       notif_redirect('Peminjaman ini sudah diproses.');
     }
 
-    // Semua waktu dihitung di PHP (WIB)
     $mulai = time();
     $batas = $mulai + ((int) $d['durasi_pinjam'] * 3600);
 
@@ -84,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_pinjam']))
 }
 
 // ==========================================
-// FILTER + AMBIL DATA (yang menunggu serah terima sepeda)
+// FILTER + AMBIL DATA PEMINJAMAN (Menunggu)
 // ==========================================
 $search      = isset($_GET['search']) ? trim($_GET['search']) : (isset($_GET['cari']) ? trim($_GET['cari']) : '');
 $filter_unit = isset($_GET['unit']) ? trim($_GET['unit']) : '';
@@ -151,13 +149,6 @@ if ($is_admin) {
   $stmt_u->execute(['sh' => $id_shelter_petugas]);
 }
 $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
-
-$nama_shelter_petugas = "";
-if (!$is_admin) {
-  $stmt_sh = $pdo->prepare("SELECT nama_shelter FROM shelter WHERE id_shelter = :id");
-  $stmt_sh->execute(['id' => $id_shelter_petugas]);
-  $nama_shelter_petugas = $stmt_sh->fetchColumn();
-}
 ?>
 <!doctype html>
 <html lang="id">
@@ -174,29 +165,61 @@ if (!$is_admin) {
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
+  
   <style>
-    .btn-konfirmasi {
-      padding: 6px 18px;
-      border: none;
-      border-radius: 999px;
-      background: var(--gw-accent);
-      color: #fff;
-      font-family: inherit;
-      font-size: 12px;
+    /* ==========================================
+       STYLE TOMBOL AKSI (KTM & KONFIRMASI)
+       ========================================== */
+    .btn-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13px;
       font-weight: 600;
+      font-family: inherit;
       cursor: pointer;
+      transition: all 0.2s ease;
+      border: 1px solid transparent;
       white-space: nowrap;
-      transition: background 0.2s, box-shadow 0.2s;
     }
-    .btn-konfirmasi:hover {
-      background: var(--gw-accent-d);
-      box-shadow: 0 4px 10px rgba(59, 47, 166, 0.25);
+
+    /* Tombol KTM (Default: Putih dengan border ungu) */
+    .btn-ktm {
+      background: #ffffff;
+      color: var(--gw-accent, #3b2fa6);
+      border-color: var(--gw-accent, #3b2fa6);
     }
+    .btn-ktm:hover:not(:disabled) {
+      background: #f8fafc;
+    }
+    /* Tombol KTM (Setelah diklik: Hijau) */
+    .btn-ktm.success, 
+    .btn-ktm:disabled {
+      background: #dcfce7;
+      color: #15803d;
+      border-color: #dcfce7;
+      cursor: default;
+    }
+
+    /* Tombol Konfirmasi (Default: Ungu solid) */
+    .btn-konfirmasi {
+      background: var(--gw-accent, #3b2fa6);
+      color: #ffffff;
+      border-color: var(--gw-accent, #3b2fa6);
+    }
+    .btn-konfirmasi:hover:not(:disabled) {
+      background: var(--gw-accent-d, #2e2490);
+      border-color: var(--gw-accent-d, #2e2490);
+    }
+    /* Tombol Konfirmasi (Disabled: Abu-abu) */
     .btn-konfirmasi:disabled {
       background: #e2e8f0;
       color: #94a3b8;
+      border-color: #e2e8f0;
       cursor: not-allowed;
-      box-shadow: none;
     }
   </style>
 </head>
@@ -204,23 +227,18 @@ if (!$is_admin) {
 <body class="admin" data-peran="petugas">
   <div class="admin-shell">
 
-    <!-- ===== SIDEBAR PETUGAS / SATPAM ===== -->
+    <!-- ===== SIDEBAR ===== -->
     <aside class="sidebar">
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Buka atau tutup menu">
-
       <div class="sidebar-header">
         <div>
           <a class="logo" href="dashboard.php"><img src="../img/logo-white.png" alt="GOWES"></a>
           <div class="role">Petugas / Satpam</div>
         </div>
-
         <label class="hamburger" for="nav-toggle" aria-label="Buka menu">
-          <span></span>
-          <span></span>
-          <span></span>
+          <span></span><span></span><span></span>
         </label>
       </div>
-
       <nav class="menu" aria-label="Menu Petugas / Satpam">
         <a href="dashboard.php">Dashboard</a>
         <a href="unit.php">Unit Go-bike</a>
@@ -229,7 +247,6 @@ if (!$is_admin) {
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
       </nav>
-
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
     </aside>
 
@@ -350,7 +367,6 @@ if (!$is_admin) {
                 <th>Nama</th>
                 <th>Unit</th>
                 <th>Waktu Peminjaman</th>
-                <th>Sisa waktu</th>
                 <th>Status</th>
                 <th style="text-align: center;">Aksi</th>
                 <th style="text-align: center;">Info</th>
@@ -360,26 +376,7 @@ if (!$is_admin) {
               <?php if (count($peminjaman) > 0): ?>
                 <?php foreach ($peminjaman as $row): ?>
                   <?php
-                  $batas_time = strtotime($row['batas_kembali']);
-                  $selisih    = $batas_time - time();
                   $jam_mulai  = date('H.i', strtotime($row['waktu_mulai']));
-
-                  if ($selisih < 0) {
-                    $diff = abs($selisih);
-                    $sisa_waktu_text = '<span class="sisa-late">Lewat ' . sprintf("%d:%02d:%02d", floor($diff / 3600), floor(($diff % 3600) / 60), $diff % 60) . '</span>';
-                    $chip_class = 'chip-bad';
-                    $chip_text  = 'Terlambat';
-                  } else {
-                    $sisa_waktu_text = '<span class="countdown" data-target="' . date('Y-m-d\TH:i:s', $batas_time) . '">...</span>';
-                    if ($selisih < 1800) {
-                      $chip_class = 'chip-warn';
-                      $chip_text  = 'Mendekati batas';
-                    } else {
-                      $chip_class = 'chip-ok';
-                      $chip_text  = 'Aktif';
-                    }
-                  }
-
                   $detail = [
                     'nim'     => $row['no_identitas'],
                     'nama'    => $row['nama'],
@@ -388,25 +385,35 @@ if (!$is_admin) {
                     'unit'    => $row['kode_qr'],
                     'shelter' => $row['nama_shelter'] ?: '-',
                     'mulai'   => date('d/m/Y H.i', strtotime($row['waktu_mulai'])),
-                    'batas'   => date('d/m/Y H.i', $batas_time),
+                    'batas'   => date('d/m/Y H.i', strtotime($row['batas_kembali'])),
                     'durasi'  => (int) $row['durasi_pinjam'] . ' jam',
-                    'status'  => $chip_text,
+                    'status'  => 'Menunggu Pinjam',
                   ];
                   ?>
                   <tr>
                     <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
                     <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
                     <td data-label="Waktu Peminjaman" class="col-waktu"><?= $jam_mulai ?></td>
-                    <td data-label="Sisa waktu"><?= $sisa_waktu_text ?></td>
-                    <td data-label="Status"><span class="chip <?= $chip_class ?>"><?= $chip_text ?></span></td>
+                    <td data-label="Status"><span class="chip chip-info">Menunggu Pinjam</span></td>
                     <td data-label="Aksi" style="text-align: center;">
                       <?php if (!$is_admin): ?>
-                        <form method="POST" action="" style="margin: 0;" onsubmit="return confirm('Serahkan sepeda?')">
-                          <input type="hidden" name="konfirmasi_pinjam" value="<?= (int) $row['id_peminjaman'] ?>">
-                          <button type="submit" class="btn-konfirmasi">Konfirmasi Pinjam</button>
-                        </form>
+                        <div class="actions" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                          
+                          <!-- Tombol KTM -->
+                          <button type="button" class="btn-action btn-ktm" onclick="terimaKTM(this)">KTM Diterima</button>
+                          
+                          <!-- Form Konfirmasi Pinjam -->
+                          <form method="POST" action="" style="margin: 0;" onsubmit="return confirm('Serahkan sepeda?')">
+                            <input type="hidden" name="konfirmasi_pinjam" value="<?= (int) $row['id_peminjaman'] ?>">
+                            <button type="submit" class="btn-action btn-konfirmasi" disabled>Konfirmasi Pinjam</button>
+                          </form>
+
+                        </div>
                       <?php else: ?>
-                        <button type="button" class="btn-konfirmasi" disabled>Konfirmasi Pinjam</button>
+                        <div class="actions" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                          <button type="button" class="btn-action btn-ktm" disabled>KTM Diterima</button>
+                          <button type="button" class="btn-action btn-konfirmasi" disabled>Konfirmasi Pinjam</button>
+                        </div>
                       <?php endif; ?>
                     </td>
                     <td data-label="" class="col-info">
@@ -416,7 +423,7 @@ if (!$is_admin) {
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="7" data-label="" class="empty-state">Tidak ada peminjaman yang menunggu konfirmasi.</td>
+                  <td colspan="6" data-label="" class="empty-state">Tidak ada peminjaman yang menunggu konfirmasi.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -461,7 +468,7 @@ if (!$is_admin) {
         </svg>
       </div>
       <h2>Konfirmasi Keluar</h2>
-      <p>Apakah Anda yakin ingin keluar dari akun ini? Anda harus login kembali untuk mengakses halaman petugas.</p>
+      <p>Apakah Anda yakin ingin keluar dari akun ini?</p>
       <div class="modal-actions">
         <button type="button" class="btn-cancel" onclick="closeLogoutModal()">Batal</button>
         <a href="../auth/login.php?logout=true" class="btn-confirm">Ya, Keluar</a>
@@ -470,10 +477,27 @@ if (!$is_admin) {
   </div>
 
   <script src="../assets/js/common.js"></script>
-  <script src="../assets/js/countdown.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
-  <script src="../assets/js/loader.js"></script>
   <script>
+    // ==========================================
+    // LOGIKA KTM DITERIMA
+    // ==========================================
+    function terimaKTM(btn) {
+      // Ubah style tombol KTM menjadi sukses (hijau) + icon check
+      btn.classList.add('success');
+      btn.innerHTML = 'KTM Diterima <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+      btn.disabled = true;
+
+      // Aktifkan tombol Konfirmasi Pinjam
+      var container = btn.closest('div.actions');
+      if (container) {
+        var submitBtn = container.querySelector('.btn-konfirmasi');
+        if (submitBtn) {
+          submitBtn.disabled = false;
+        }
+      }
+    }
+
     const formFilter = document.getElementById('filterForm');
 
     // ---------- Modal detail ----------

@@ -91,8 +91,6 @@ function formatPeriode($mulai, $selesai, $bulan)
   $m2 = $bulan[(int) date('n', $selesai)];
   $y1 = date('Y', $mulai);
   $y2 = date('Y', $selesai);
-  // Penting: pakai penggabungan (.), bukan "$var–". Tanda "–" adalah karakter multibyte
-  // dan PHP menganggapnya bagian dari nama variabel, sehingga $y1– dibaca sebagai variabel lain.
   $en = '–';
   if ($y1 !== $y2) return $d1 . ' ' . $m1 . ' ' . $y1 . $en . $d2 . ' ' . $m2 . ' ' . $y2;
   if ($m1 !== $m2) return $d1 . ' ' . $m1 . $en . $d2 . ' ' . $m2 . ' ' . $y2;
@@ -146,7 +144,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
       opacity: .55;
       transition: transform .2s ease, opacity .2s ease;
     }
-    /* Naik (1 → 10 / A → Z): ikon dibalik */
     .tbl th.sortable[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
     .tbl th.sortable[aria-sort="ascending"] .sort-btn,
     .tbl th.sortable[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
@@ -184,6 +181,24 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
       font-weight: 700;
     }
     .tbl td .chip { font-size: 11.5px; padding: 4px 12px; }
+
+    /* ==========================================
+       PERBAIKAN EMPTY STATE (TIDAK ADA DATA) DI MOBILE
+       ========================================== */
+    @media (max-width: 768px) {
+      .row-kosong td {
+        position: sticky !important;
+        left: 0 !important;
+        width: calc(100vw - 64px) !important; /* Memaksa lebar sesuai layar HP */
+        max-width: 100% !important;
+        display: block !important;
+        text-align: center !important;
+        padding: 40px 20px !important;
+        white-space: normal !important;
+        border-bottom: none !important;
+        box-sizing: border-box !important;
+      }
+    }
 
     /* ---------- Cetak / PDF ---------- */
     @media print {
