@@ -147,6 +147,21 @@ if ($filter_status !== '') {
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
+  
+  <!-- TAMBAHAN CSS UNTUK IKON HEADER TABEL -->
+  <style>
+    .tbl th .th-sort {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tbl th .th-sort svg {
+      width: 14px;
+      height: 14px;
+      color: #9ca3af; /* Warna abu-abu keunguan sesuai gambar */
+      stroke-width: 2.5;
+    }
+  </style>
 </head>
 
 <body class="admin" data-peran="superadmin">
@@ -195,15 +210,13 @@ if ($filter_status !== '') {
 
       <section class="panel">
         <div class="panel-head">
-          <h2>Data Peminjaman</h2>
+          <h2>Peminjaman</h2>
           <div class="tools">
-            <!-- display:contents: isi form ikut tata letak .tools -->
             <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="status" id="statusInput" value="<?= htmlspecialchars($filter_status) ?>">
               <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- CARI (tekan Enter untuk mencari) -->
               <label class="tool-search">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
@@ -216,7 +229,6 @@ if ($filter_status !== '') {
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
-              <!-- FILTER -->
               <div class="fx-wrap" id="fxWrap">
                 <button type="button" class="btn-sm solid filter-btn" id="fxBtn" aria-expanded="false"
                   aria-controls="fxPanel">
@@ -236,7 +248,6 @@ if ($filter_status !== '') {
                   </div>
 
                   <div class="fx-body">
-                    <!-- Rentang waktu mulai peminjaman -->
                     <section class="fx-sec">
                       <h3>Tanggal peminjaman</h3>
                       <div class="fx-chips" id="fxPreset">
@@ -291,18 +302,18 @@ if ($filter_status !== '') {
           </div>
         </div>
 
-        <!-- Chip filter aktif (diisi script di bawah) -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
         <div class="table-wrap">
           <table class="tbl">
             <thead>
               <tr>
-                <th>Nama</th>
-                <th>Unit</th>
-                <th>Tanggal Peminjaman</th>
-                <th>Waktu Peminjaman</th>
-                <th>Sisa Waktu</th>
+                <!-- PENAMBAHAN IKON SORT PADA HEADER -->
+                <th><span class="th-sort">Nama <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
+                <th><span class="th-sort">Unit <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
+                <th><span class="th-sort">Tanggal Peminjaman <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
+                <th><span class="th-sort">Waktu Peminjaman <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
+                <th><span class="th-sort">Sisa Waktu <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
                 <th>Status</th>
                 <th>Info</th>
               </tr>
@@ -670,4 +681,4 @@ if ($filter_status !== '') {
   </script>
 </body>
 
-</html> 
+</html>
