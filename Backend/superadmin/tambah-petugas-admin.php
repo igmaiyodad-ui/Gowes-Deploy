@@ -164,6 +164,16 @@ try {
   <link rel="stylesheet" href="../assets/css/custom.css"> 
 
   <style>
+      /* =========================================
+         PERBAIKAN LAYOUT TOOLBAR
+         ========================================= */
+      .toolbar {
+          display: flex;
+          align-items: center;
+          gap: 12px; /* Jarak antara tombol Add dan Search */
+          flex-wrap: wrap; /* Agar turun ke bawah jika layar terlalu kecil */
+      }
+
       /* Style khusus halaman ini (Tombol & Search) */
       .btn-aesthetic {
           display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -171,6 +181,7 @@ try {
           font-size: 12.5px; font-weight: 700; cursor: pointer;
           transition: background 0.2s, box-shadow 0.2s; border: none;
           background: var(--gw-accent); color: #ffffff;
+          white-space: nowrap; /* Mencegah teks turun baris */
       }
       .btn-aesthetic:hover { background: var(--gw-accent-d); box-shadow: 0 4px 12px rgba(59, 47, 166, 0.25); }
       .btn-aesthetic svg { width: 15px; height: 15px; }
@@ -854,4 +865,4 @@ try {
       });
   </script>
 </body>
-</html> 
+</html>
