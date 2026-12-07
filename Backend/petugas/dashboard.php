@@ -101,15 +101,26 @@ $sedang_dipinjam = $pdo->query("SELECT COUNT(*) FROM peminjaman WHERE waktu_kemb
 $terlambat = $pdo->query("SELECT COUNT(*) FROM peminjaman WHERE waktu_kembali IS NULL AND batas_kembali < CURRENT_TIMESTAMP")->fetchColumn();
 $suspen_aktif = $pdo->query("SELECT COUNT(*) FROM sanksi WHERE tgl_selesai >= CURRENT_DATE")->fetchColumn();
 
-$sql_pinjam = "SELECT p.id_peminjaman, pm.no_identitas, s.kode_qr, sh.nama_shelter, p.batas_kembali, p.status_keterlambatan
+$sql_pinjam = "SELECT p.id_peminjaman, pm.nama AS nama_peminjam, s.kode_qr, sh.nama_shelter, p.batas_kembali, p.status_keterlambatan
                FROM peminjaman p JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam JOIN sepeda s ON p.id_sepeda = s.id_sepeda JOIN shelter sh ON s.id_shelter = sh.id_shelter
                WHERE p.waktu_kembali IS NULL ORDER BY p.waktu_mulai DESC LIMIT 5";
 $peminjaman_aktif = $pdo->query($sql_pinjam)->fetchAll();
 
-// Menambahkan sh.id_shelter agar URL tautan shelter bisa berfungsi
-$sql_shelter = "SELECT sh.id_shelter, sh.nama_shelter, sh.lokasi, COUNT(s.id_sepeda) as total, SUM(CASE WHEN s.status_ketersediaan = 'Tersedia' THEN 1 ELSE 0 END) as tersedia
-                FROM shelter sh LEFT JOIN sepeda s ON sh.id_shelter = s.id_shelter GROUP BY sh.id_shelter, sh.nama_shelter, sh.lokasi";
-$shelters = $pdo->query($sql_shelter)->fetchAll();
+// Tentukan shelter berdasarkan akun petugas yang login
+$map_petugas = [
+    'PTG01' => 'Shelter 1',
+    'PTG02' => 'Shelter 2',
+];
+$kode_petugas = strtoupper(trim($_SESSION['nama'] ?? ''));
+$shelter_petugas = $map_petugas[$kode_petugas] ?? null;
+
+$stmt_shelter = $pdo->prepare("SELECT sh.id_shelter, sh.nama_shelter, sh.lokasi, COUNT(s.id_sepeda) as total,
+                                      SUM(CASE WHEN s.status_ketersediaan = 'Tersedia' THEN 1 ELSE 0 END) as tersedia
+                               FROM shelter sh LEFT JOIN sepeda s ON sh.id_shelter = s.id_shelter
+                               WHERE sh.nama_shelter = :nama
+                               GROUP BY sh.id_shelter, sh.nama_shelter, sh.lokasi");
+$stmt_shelter->execute(['nama' => $shelter_petugas]);
+$shelters = $stmt_shelter->fetchAll();
 
 // Data untuk grafik (dipakai assets/js/grafik.js)
 $grafik = [
@@ -150,6 +161,9 @@ $grafik = [
       .panel { padding: 16px; margin-top: 16px; }
       .grid-2 { grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }
     }
+
+    /* Kartu shelter memanjang penuh */
+    .grid-2.shelter-wide { grid-template-columns: 1fr; }
   </style>
 
   <!-- Chart.js Library -->
@@ -213,7 +227,7 @@ $grafik = [
         <div class="panel-head"><h2>Peminjaman aktif</h2><a class="link" href="peminjaman.php">Lihat semua</a></div>
         <div class="table-wrap">
           <table class="tbl">
-            <thead><tr><th>Nomor Identitas</th><th>Unit</th><th>Shelter</th><th>Batas kembali</th><th>Status</th></tr></thead>
+            <thead><tr><th>Nama</th><th>Unit</th><th>Shelter</th><th>Batas kembali</th><th>Status</th></tr></thead>
             <tbody>
               <?php if (count($peminjaman_aktif) > 0): ?>
                   <?php foreach ($peminjaman_aktif as $row): ?>
@@ -225,7 +239,7 @@ $grafik = [
                           else if (strtotime($row['batas_kembali']) - time() < 1800) $chip_class = 'chip-warn';
                       ?>
                       <tr>
-                        <td><?= htmlspecialchars($row['no_identitas']) ?></td>
+                        <td><?= htmlspecialchars($row['nama_peminjam']) ?></td>
                         <td><?= htmlspecialchars($row['kode_qr']) ?></td>
                         <td><?= htmlspecialchars($row['nama_shelter']) ?></td>
                         <td><?= $jam_batas ?></td>
@@ -240,15 +254,18 @@ $grafik = [
         </div>
       </section>
 
-      <section class="grid-2">
+      <section class="grid-2 shelter-wide">
         <?php foreach ($shelters as $sh): ?>
             <a class="shelter-card shelter-link" href="unit.php?shelter=<?= (int) $sh['id_shelter'] ?>" title="Lihat semua unit di <?= htmlspecialchars($sh['nama_shelter']) ?>">
               <h3><?= htmlspecialchars($sh['nama_shelter']) ?></h3>
               <p><?= htmlspecialchars($sh['lokasi']) ?></p>
-              <b><?= $sh['tersedia'] ?> dari <?= $sh['total'] ?> unit tersedia</b>
+              <b><?= (int) $sh['tersedia'] ?> dari <?= (int) $sh['total'] ?> unit tersedia</b>
               <span class="go-hint">Lihat unit di shelter ini</span>
             </a>
         <?php endforeach; ?>
+        <?php if (!$shelters): ?>
+            <div class="shelter-card">Akun ini belum terhubung ke shelter mana pun.</div>
+        <?php endif; ?>
       </section>
 
       <!-- STATISTIK PEMINJAMAN (GRAFIK) -->
