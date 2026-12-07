@@ -139,6 +139,21 @@ if ($filter_status !== '') {
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
+  
+  <!-- TAMBAHAN CSS UNTUK IKON HEADER TABEL -->
+  <style>
+    .tbl th .th-sort {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tbl th .th-sort svg {
+      width: 14px;
+      height: 14px;
+      color: #9ca3af; /* Warna abu-abu keunguan sesuai gambar */
+      stroke-width: 2.5;
+    }
+  </style>
 </head>
 
 <body class="admin" data-peran="admin">
@@ -162,6 +177,7 @@ if ($filter_status !== '') {
         <a href="sanksi.php">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
+        <a href="manajemen-pengguna.php">Manajemen Pengguna</a>
       </nav>
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
     </aside>
@@ -277,14 +293,15 @@ if ($filter_status !== '') {
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
         <div class="table-wrap">
-          <table class="tbl">
+          <table class="tbl" id="tblPeminjaman">
             <thead>
               <tr>
-                <th>Nama</th>
-                <th>Unit</th>
-                <th>Tanggal Peminjaman</th>
-                <th>Waktu Peminjaman</th>
-                <th>Sisa Waktu</th>
+                <!-- PENAMBAHAN IKON SORT PADA HEADER -->
+                <th><span class="th-sort">Nama <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
+                <th><span class="th-sort">Unit <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
+                <th><span class="th-sort">Tanggal Peminjaman <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
+                <th><span class="th-sort">Waktu Peminjaman <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
+                <th><span class="th-sort">Sisa Waktu <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
                 <th>Status</th>
                 <th>Info</th>
               </tr>
@@ -651,6 +668,30 @@ if ($filter_status !== '') {
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
       else init();
     })();
+
+    // ==========================================
+    // FUNGSI AUTO-HIDE NOTIFIKASI (BARU)
+    // ==========================================
+    document.addEventListener("DOMContentLoaded", function() {
+        // Mencari semua elemen dengan class alert-success atau alert-error
+        const alerts = document.querySelectorAll('.alert-success, .alert-error');
+        
+        alerts.forEach(function(alert) {
+            // Set waktu 3 detik (3000 milidetik) sebelum notifikasi mulai memudar
+            setTimeout(function() {
+                // Efek transisi halus (memudar dan sedikit naik)
+                alert.style.transition = "opacity 0.5s ease, transform 0.5s ease";
+                alert.style.opacity = "0";
+                alert.style.transform = "translateY(-10px)";
+                
+                // Menghapus elemen dari DOM setelah animasi selesai (0.5 detik kemudian)
+                setTimeout(function() {
+                    alert.remove(); 
+                }, 500); 
+                
+            }, 3000); // 3000 = 3 detik. Ubah angka ini jika ingin lebih lama/cepat.
+        });
+    });
   </script>
 </body>
 </html>

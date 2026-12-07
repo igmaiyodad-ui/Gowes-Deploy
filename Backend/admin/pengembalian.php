@@ -35,9 +35,12 @@ $label_status = [
 ];
 
 /* =========================================
-   QUERY (Hanya pengembalian yang baru masuk)
+   QUERY (Hanya pengembalian yang BELUM di-ACC)
    ========================================= */
-$where_clauses = ["p.waktu_kembali IS NOT NULL"];
+$where_clauses = [
+  "p.waktu_kembali IS NOT NULL",
+  "LOWER(p.status_peminjaman) <> 'selesai'" // Menyembunyikan data yang sudah di-ACC
+];
 $params = [];
 
 // Default tampilkan HARI INI bila tidak ada filter tanggal
@@ -129,6 +132,36 @@ if ($filter_status !== '') {
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
+
+  <style>
+    /* ---------- Header tabel yang bisa diurutkan ---------- */
+    .tbl th.sortable { padding: 0; }
+    .tbl th.sortable .sort-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      padding: 12px 14px;
+      border: none;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tbl th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
+    .tbl th.sortable .sort-ico {
+      width: 14px; height: 14px; flex: 0 0 auto;
+      opacity: .55;
+      transition: transform .2s ease, opacity .2s ease;
+    }
+    .tbl th.sortable[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
+    .tbl th.sortable[aria-sort="ascending"] .sort-btn,
+    .tbl th.sortable[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
+    .tbl th.sortable[aria-sort="ascending"] .sort-ico,
+    .tbl th.sortable[aria-sort="descending"] .sort-ico { opacity: 1; }
+  </style>
 </head>
 
 <body class="admin" data-peran="admin">
@@ -154,6 +187,7 @@ if ($filter_status !== '') {
         <a href="sanksi.php">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
+        <a href="manajemen-pengguna.php">Manajemen Pengguna</a>
       </nav>
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
     </aside>
@@ -186,7 +220,7 @@ if ($filter_status !== '') {
                   <circle cx="9" cy="9" r="5.5" />
                   <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
-                <input id="cari" name="cari" type="search" placeholder="Cari NIM / Nama / Unit"
+                <input id="cari" name="cari" type="search" placeholder="Cari NIM / Nama"
                   aria-label="Cari NIM, Nama, atau Unit" value="<?= htmlspecialchars($search) ?>">
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
@@ -268,14 +302,25 @@ if ($filter_status !== '') {
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
         <div class="table-wrap">
-          <table class="tbl">
+          <table class="tbl" id="tblPengembalian">
             <thead>
               <tr>
-                <th>Nama</th>
-                <th>Unit</th>
-                <th>Tanggal Peminjaman</th>
-                <th>Waktu Pengembalian</th>
-                <th>Durasi Pinjam</th>
+                <!-- PENAMBAHAN IKON SORT PADA HEADER -->
+                <th class="sortable" data-type="text" aria-sort="none">
+                  <button type="button" class="sort-btn">Nama<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
+                <th class="sortable" data-type="text" aria-sort="none">
+                  <button type="button" class="sort-btn">Unit<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
+                <th class="sortable" data-type="num" aria-sort="none">
+                  <button type="button" class="sort-btn">Tanggal Peminjaman<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
+                <th class="sortable" data-type="num" aria-sort="none">
+                  <button type="button" class="sort-btn">Waktu Pengembalian<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
+                <th class="sortable" data-type="text" aria-sort="none">
+                  <button type="button" class="sort-btn">Durasi Pinjam<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
                 <th>Status</th>
                 <th>Info</th>
               </tr>
@@ -308,8 +353,8 @@ if ($filter_status !== '') {
                   <tr>
                     <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
                     <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td data-label="Tanggal Peminjaman" class="col-waktu"><?= $tgl_pinjam ?></td>
-                    <td data-label="Waktu Pengembalian" class="col-waktu"><?= $tgl_kembali ?> - <?= $jam_kembali ?></td>
+                    <td data-label="Tanggal Peminjaman" class="col-waktu" data-v="<?= strtotime($row['waktu_mulai']) ?>"><?= $tgl_pinjam ?></td>
+                    <td data-label="Waktu Pengembalian" class="col-waktu" data-v="<?= strtotime($row['waktu_kembali']) ?>"><?= $tgl_kembali ?> - <?= $jam_kembali ?></td>
                     <td data-label="Durasi Pinjam"><?= $durasi ?></td>
                     <td data-label="Status"><span class="chip <?= $chip_class ?>"><?= $chip_text ?></span></td>
                     <td data-label="" class="col-info">
@@ -318,7 +363,7 @@ if ($filter_status !== '') {
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
-                <tr>
+                <tr class="row-kosong">
                   <td colspan="7" class="empty-state">Belum ada aktivitas pengembalian unit hari ini.</td>
                 </tr>
               <?php endif; ?>
@@ -626,6 +671,51 @@ if ($filter_status !== '') {
 
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
       else init();
+    })();
+
+    // ---------- Urutkan Tabel (Sorting) ----------
+    (function () {
+      'use strict';
+      var tabel = document.getElementById('tblPengembalian');
+      if (!tabel) return;
+      var tbody = tabel.querySelector('tbody');
+      var semuaTh = Array.prototype.slice.call(tabel.querySelectorAll('thead th'));
+      var ths = semuaTh.filter(function (th) { return th.classList.contains('sortable'); });
+
+      function barisData() {
+        return Array.prototype.slice.call(tbody.querySelectorAll('tr:not(.row-kosong)'));
+      }
+      function teks(el) { return (el ? el.textContent : '').replace(/\s+/g, ' ').trim(); }
+
+      function urutkan(th, arah) {
+        var idx = semuaTh.indexOf(th);
+        var tipe = th.dataset.type;
+        var rows = barisData();
+        rows.sort(function (a, b) {
+          var ca = a.children[idx], cb = b.children[idx], hasil;
+          if (tipe === 'num') {
+            var na = parseFloat(ca.dataset.v), nb = parseFloat(cb.dataset.v);
+            if (isNaN(na)) na = 0;
+            if (isNaN(nb)) nb = 0;
+            hasil = na - nb;
+            if (hasil === 0) hasil = teks(ca).localeCompare(teks(cb), 'id', { numeric: true, sensitivity: 'base' });
+          } else {
+            hasil = teks(ca).localeCompare(teks(cb), 'id', { numeric: true, sensitivity: 'base' });
+          }
+          return arah === 'ascending' ? hasil : -hasil;
+        });
+        rows.forEach(function (r) { tbody.appendChild(r); });
+        ths.forEach(function (t) {
+          t.setAttribute('aria-sort', t === th ? arah : 'none');
+        });
+      }
+
+      ths.forEach(function (th) {
+        th.querySelector('.sort-btn').addEventListener('click', function () {
+          var arah = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+          urutkan(th, arah);
+        });
+      });
     })();
   </script>
 </body>

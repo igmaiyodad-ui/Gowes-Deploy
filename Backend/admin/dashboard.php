@@ -345,6 +345,7 @@ $grafik = [
         <a href="sanksi.php">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
+        <a href="manajemen-pengguna.php">Manajemen Pengguna</a> 
       </nav>
 
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>

@@ -20,21 +20,18 @@ $filter_jenis = isset($_GET['jenis']) ? trim($_GET['jenis']) : '';
 function parseTanggal($v) {
   return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : '';
 }
-$dari = parseTanggal(isset($_GET['dari']) ? trim($_GET['dari']) : '');
+$dari   = parseTanggal(isset($_GET['dari'])   ? trim($_GET['dari'])   : '');
 $sampai = parseTanggal(isset($_GET['sampai']) ? trim($_GET['sampai']) : '');
 
 $label_rentang = '';
 if ($dari !== '' || $sampai !== '') {
-  $label_rentang = ($dari !== '' ? date('d/m/Y', strtotime($dari)) : '...')
+  $label_rentang = ($dari   !== '' ? date('d/m/Y', strtotime($dari))   : '...')
     . ' s/d ' . ($sampai !== '' ? date('d/m/Y', strtotime($sampai)) : '...');
 }
 
 // ---------- Daftar jenis sanksi untuk filter ----------
-try {
-  $daftar_jenis = $pdo->query("SELECT DISTINCT jenis_tanggungan FROM sanksi ORDER BY jenis_tanggungan")->fetchAll(PDO::FETCH_COLUMN);
-} catch (PDOException $e) {
-  $daftar_jenis = [];
-}
+// Disesuaikan menjadi Terlambat dan Tepat Waktu sesuai permintaan
+$daftar_jenis = ['Terlambat', 'Tepat Waktu'];
 if (!in_array($filter_jenis, $daftar_jenis, true)) $filter_jenis = '';
 
 // ---------- Build query ----------
@@ -42,7 +39,7 @@ $where_clauses = [];
 $params = [];
 
 if ($search !== '') {
-  $where_clauses[] = "(pm.no_identitas ILIKE :search OR pm.nama ILIKE :search)";
+  $where_clauses[] = "(pm.no_identitas ILIKE :search OR pm.nama ILIKE :search OR s.jenis_tanggungan ILIKE :search)";
   $params[':search'] = "%$search%";
 }
 if ($filter_status === 'aktif') {
@@ -51,8 +48,13 @@ if ($filter_status === 'aktif') {
   $where_clauses[] = "CURRENT_DATE > s.tgl_selesai";
 }
 if ($filter_jenis !== '') {
-  $where_clauses[] = "s.jenis_tanggungan = :jenis";
-  $params[':jenis'] = $filter_jenis;
+  if ($filter_jenis === 'Terlambat') {
+    // Menampilkan yang memiliki total keterlambatan > 0
+    $where_clauses[] = "(SELECT COUNT(*) FROM peminjaman p WHERE p.id_peminjam = pm.id_peminjam AND p.status_keterlambatan = 'Terlambat') > 0";
+  } elseif ($filter_jenis === 'Tepat Waktu') {
+    // Menampilkan yang tidak pernah terlambat
+    $where_clauses[] = "(SELECT COUNT(*) FROM peminjaman p WHERE p.id_peminjam = pm.id_peminjam AND p.status_keterlambatan = 'Terlambat') = 0";
+  }
 }
 // Rentang tanggal periode suspen (overlap)
 if ($dari !== '') {
@@ -97,10 +99,145 @@ function formatPeriode($mulai, $selesai, $bulan)
   return $d1 . $en . $d2 . ' ' . $m2 . ' ' . $y2;
 }
 
+/**
+ * Hitung info tampilan sanksi (Keterangan + Periode).
+ * Return: [ket_class, ket_text, periode_text, is_aktif]
+ */
+function sanksiInfo($row, $bulan_indo)
+{
+  $tgl_mulai   = strtotime($row['tgl_mulai']);
+  $tgl_selesai = strtotime($row['tgl_selesai']);
+
+  $is_aktif    = ($tgl_selesai >= strtotime(date('Y-m-d')));
+  $is_permanen = ($row['jenis_tanggungan'] === 'Suspen permanen');
+
+  if ($is_aktif) {
+    $ket_class = 'chip-bad';
+    $ket_text  = $row['jenis_tanggungan'];
+  } else {
+    $ket_class = 'chip-ok';
+    $ket_text  = 'Aktif';
+  }
+
+  if (!$is_aktif) {
+    $periode_text = 'Selesai';
+  } elseif ($is_permanen) {
+    $periode_text = date('d', $tgl_mulai) . ' ' . $bulan_indo[(int) date('n', $tgl_mulai)] . ' ' . date('Y', $tgl_mulai) . ' – Permanen';
+  } else {
+    $periode_text = formatPeriode($tgl_mulai, $tgl_selesai, $bulan_indo);
+  }
+
+  return [$ket_class, $ket_text, $periode_text, $is_aktif];
+}
+
 $NAMA_STATUS = ['' => 'Semua status', 'aktif' => 'Suspen Aktif', 'selesai' => 'Selesai'];
 $judul_panel = 'Rekap Sanksi';
-if ($filter_status === 'aktif') $judul_panel = 'Suspen Aktif';
+if ($filter_status === 'aktif')       $judul_panel = 'Suspen Aktif';
 elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
+
+// Ringkasan filter aktif (untuk judul hasil ekspor)
+$info_filter = [];
+if ($label_rentang !== '') $info_filter[] = 'Periode: ' . $label_rentang;
+if ($filter_status !== '') $info_filter[] = 'Status: ' . $NAMA_STATUS[$filter_status];
+if ($filter_jenis !== '')  $info_filter[] = 'Jenis: ' . $filter_jenis;
+if ($search !== '')        $info_filter[] = 'Pencarian: ' . $search;
+
+// ---------- Ekspor (xls / csv / pdf) ----------
+if (isset($_GET['export'])) {
+  if (ob_get_length()) ob_end_clean();
+  $tipe = in_array($_GET['export'], ['csv', 'pdf'], true) ? $_GET['export'] : 'xls';
+  $filename = "Sanksi_GOWES_" . date('Ymd_His') . "." . $tipe;
+
+  // Header kolom
+  $kolom = ['No', 'Nomor Identitas', 'Nama', 'Status Terlambat', 'Keterangan', 'Periode Suspen'];
+
+  // Siapkan baris data (pakai helper yang sama dgn tabel)
+  $baris = [];
+  $no = 1;
+  foreach ($sanksi as $row) {
+    [, $ket_text, $periode_text] = sanksiInfo($row, $bulan_indo);
+    $baris[] = [
+      $no++,
+      $row['no_identitas'],
+      $row['nama'],
+      (int) $row['total_terlambat'] . ' kali',
+      $ket_text,
+      $periode_text,
+    ];
+  }
+
+  if ($tipe === 'csv') {
+    header("Content-Type: text/csv; charset=utf-8");
+    header("Content-Disposition: attachment; filename=\"$filename\"");
+    header("Pragma: no-cache");
+    header("Expires: 0");
+    echo "\xEF\xBB\xBF";
+    $out = fopen('php://output', 'w');
+    fputcsv($out, $kolom, ';', '"', '\\');
+    foreach ($baris as $r) {
+      // Nomor identitas dipaksa text di Excel
+      $r[1] = '="' . $r[1] . '"';
+      fputcsv($out, $r, ';', '"', '\\');
+    }
+    fclose($out);
+    exit;
+  }
+
+  if ($tipe === 'pdf') {
+    header("Content-Type: text/html; charset=utf-8");
+    echo "<!doctype html><html lang='id'><head><meta charset='utf-8'><title>Sanksi GOWES</title>";
+    echo "<style>@page{size:A4 landscape;margin:14mm}body{font-family:Arial,sans-serif;color:#1e293b;font-size:12px}h2{text-align:center;margin:0 0 4px}p{text-align:center;margin:2px 0;color:#475569}table{border-collapse:collapse;width:100%;margin-top:14px}th{background:#3b2fa6;color:#fff;border:1px solid #334155;padding:8px;text-align:center}td{border:1px solid #cbd5e1;padding:6px 8px}.c{text-align:center}thead{display:table-header-group}tr{page-break-inside:avoid}</style></head><body onload='window.print()'>";
+    echo "<h2>REKAP SANKSI GOWES</h2>";
+    echo "<p>Dicetak pada: " . date('d/m/Y H:i') . " WIB</p>";
+    if ($info_filter) echo "<p>" . htmlspecialchars(implode(' | ', $info_filter)) . "</p>";
+    echo "<table><thead><tr>";
+    foreach ($kolom as $k) echo "<th>" . htmlspecialchars($k) . "</th>";
+    echo "</tr></thead><tbody>";
+    if ($baris) {
+      foreach ($baris as $r) {
+        echo "<tr>";
+        echo "<td class='c'>" . $r[0] . "</td>";
+        echo "<td class='c'>" . htmlspecialchars($r[1]) . "</td>";
+        echo "<td>" . htmlspecialchars($r[2]) . "</td>";
+        echo "<td class='c'>" . htmlspecialchars($r[3]) . "</td>";
+        echo "<td class='c'>" . htmlspecialchars($r[4]) . "</td>";
+        echo "<td class='c'>" . htmlspecialchars($r[5]) . "</td>";
+        echo "</tr>";
+      }
+    } else {
+      echo "<tr><td colspan='" . count($kolom) . "' class='c'>Tidak ada data.</td></tr>";
+    }
+    echo "</tbody></table></body></html>";
+    exit;
+  }
+
+  // XLS (HTML-based, kompatibel Excel)
+  header("Content-Type: application/vnd.ms-excel; charset=utf-8");
+  header("Content-Disposition: attachment; filename=\"$filename\"");
+  header("Pragma: no-cache");
+  header("Expires: 0");
+  echo "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel' xmlns='http://www.w3.org/TR/REC-html40'>";
+  echo "<head><meta http-equiv='Content-type' content='text/html;charset=utf-8' /><style>table{border-collapse:collapse;font-family:sans-serif;width:100%;}th{background-color:#3b2fa6;color:#ffffff;border:1px solid #334155;padding:10px;text-align:center;}td{border:1px solid #cbd5e1;padding:8px;text-align:left;}.text-center{text-align:center;}.text-bold{font-weight:bold;}</style></head><body>";
+  echo "<h3 style='text-align:center;'>REKAP SANKSI GOWES</h3>";
+  echo "<p style='text-align:center;'>Dicetak pada: " . date('d/m/Y H:i') . " WIB</p>";
+  foreach ($info_filter as $inf) echo "<p style='text-align:center;'>Filter " . htmlspecialchars($inf) . "</p>";
+  echo "<table><thead><tr>";
+  foreach ($kolom as $k) echo "<th>" . htmlspecialchars($k) . "</th>";
+  echo "</tr></thead><tbody>";
+  foreach ($baris as $r) {
+    echo "<tr>";
+    echo "<td class='text-center'>" . $r[0] . "</td>";
+    echo "<td class='text-center text-bold'>&nbsp;" . htmlspecialchars($r[1]) . "</td>";
+    echo "<td class='text-bold'>" . htmlspecialchars($r[2]) . "</td>";
+    echo "<td class='text-center'>" . htmlspecialchars($r[3]) . "</td>";
+    echo "<td class='text-center'>" . htmlspecialchars($r[4]) . "</td>";
+    echo "<td class='text-center'>" . htmlspecialchars($r[5]) . "</td>";
+    echo "</tr>";
+  }
+  if (!$baris) echo "<tr><td colspan='" . count($kolom) . "' class='text-center'>Tidak ada data.</td></tr>";
+  echo "</tbody></table></body></html>";
+  exit;
+}
 ?>
 <!doctype html>
 <html lang="id">
@@ -138,9 +275,7 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
     }
     .tbl th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
     .tbl th.sortable .sort-ico {
-      width: 14px;
-      height: 14px;
-      flex: 0 0 auto;
+      width: 14px; height: 14px; flex: 0 0 auto;
       opacity: .55;
       transition: transform .2s ease, opacity .2s ease;
     }
@@ -150,14 +285,11 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
     .tbl th.sortable[aria-sort="ascending"] .sort-ico,
     .tbl th.sortable[aria-sort="descending"] .sort-ico { opacity: 1; }
 
-    /* ---------- Toolbar sesuai desain: cari outline, Filter & Ekspor sejajar ---------- */
+    /* ---------- Toolbar ---------- */
     .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .tools .tool-search {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      height: 36px;
-      padding: 0 12px;
+      display: inline-flex; align-items: center; gap: 8px;
+      height: 36px; padding: 0 12px;
       background: #fff !important;
       border: 1.5px solid var(--gw-accent, #3b2fa6) !important;
       border-radius: 10px;
@@ -166,15 +298,14 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
     .tools .tool-search svg { width: 16px; height: 16px; flex: 0 0 auto; }
     .tools .tool-search input {
       width: 190px;
-      border: none !important;
-      outline: none;
+      border: none !important; outline: none;
       background: transparent !important;
       box-shadow: none !important;
       font-size: 13px;
       color: var(--gw-text, #1b1850);
     }
     .tools .filter-btn,
-    .tools .btn-export {
+    .tools .ekspor {
       height: 36px;
       border-radius: 10px;
       font-size: 12.5px;
@@ -182,14 +313,12 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
     }
     .tbl td .chip { font-size: 11.5px; padding: 4px 12px; }
 
-    /* ==========================================
-       PERBAIKAN EMPTY STATE (TIDAK ADA DATA) DI MOBILE
-       ========================================== */
+    /* ---------- Empty state mobile ---------- */
     @media (max-width: 768px) {
       .row-kosong td {
         position: sticky !important;
         left: 0 !important;
-        width: calc(100vw - 64px) !important; /* Memaksa lebar sesuai layar HP */
+        width: calc(100vw - 64px) !important;
         max-width: 100% !important;
         display: block !important;
         text-align: center !important;
@@ -200,7 +329,7 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
       }
     }
 
-    /* ---------- Cetak / PDF ---------- */
+    /* ---------- Print ---------- */
     @media print {
       @page { size: A4 landscape; margin: 14mm; }
       .sidebar, .topbar-a .pill, .tools, .fx-aktif, .fx-backdrop, .fx-panel,
@@ -235,6 +364,7 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
         <a href="sanksi.php" class="on">Sanksi</a>
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
+        <a href="manajemen-pengguna.php">Manajemen Pengguna</a>
       </nav>
 
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
@@ -253,14 +383,14 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
         <div class="panel-head">
           <h2><?= htmlspecialchars($judul_panel) ?></h2>
           <div class="tools">
-            <!-- display:contents: isi form ikut tata letak .tools -->
+            <!-- Filter form (display:contents supaya anak-anaknya ikut flex .tools) -->
             <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="status" id="statusInput" value="<?= htmlspecialchars($filter_status) ?>">
-              <input type="hidden" name="jenis" id="jenisInput" value="<?= htmlspecialchars($filter_jenis) ?>">
-              <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
+              <input type="hidden" name="jenis"  id="jenisInput"  value="<?= htmlspecialchars($filter_jenis) ?>">
+              <input type="hidden" name="dari"   id="dariInput"   value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- CARI (Enter untuk mencari) -->
+              <!-- CARI (tekan Enter untuk mencari) -->
               <label class="tool-search">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
@@ -269,7 +399,7 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
                   <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
                 <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama"
-                  aria-label="Cari NIM atau Nama" value="<?= htmlspecialchars($search) ?>">
+                  aria-label="Cari NIM, Nama, atau Jenis Sanksi" value="<?= htmlspecialchars($search) ?>">
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
@@ -293,7 +423,7 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
                   </div>
 
                   <div class="fx-body">
-                    <!-- Periode suspen (tanggal saja — tgl_mulai / tgl_selesai bertipe DATE) -->
+                    <!-- Periode suspen -->
                     <section class="fx-sec">
                       <h3>Periode suspen</h3>
                       <div class="fx-chips" id="fxPreset">
@@ -324,9 +454,8 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
                       <label>Jenis sanksi
                         <select id="fxJenis">
                           <option value="">Semua jenis</option>
-                          <?php foreach ($daftar_jenis as $j): ?>
-                            <option value="<?= htmlspecialchars($j) ?>"><?= htmlspecialchars($j) ?></option>
-                          <?php endforeach; ?>
+                          <option value="Terlambat">Terlambat</option>
+                          <option value="Tepat Waktu">Tepat Waktu</option>
                         </select>
                       </label>
                     </section>
@@ -339,56 +468,34 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
                   </div>
                 </div>
               </div>
-
-              <!-- EXPORT (di sebelah kanan Filter) -->
-              <div class="dd" id="ddExport">
-                <button type="button" class="btn-export" id="exportBtn" aria-haspopup="true" aria-expanded="false">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                    stroke-linejoin="round" aria-hidden="true">
-                    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-                    <path d="M14 3v5h5" />
-                    <path d="M9 14h6m-2.5-2.5L15 14l-2.5 2.5" />
-                  </svg>
-                  Ekspor
-                  <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
-                <div class="dd-menu" role="menu">
-                  <div class="dd-title">Ekspor data</div>
-                  <button type="button" role="menuitem" data-export="xls">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                      stroke-linejoin="round" aria-hidden="true">
-                      <rect x="3" y="3" width="18" height="18" rx="2" />
-                      <path d="M3 9h18M3 15h18M9 3v18" />
-                    </svg>
-                    Excel (.xls)
-                  </button>
-                  <button type="button" role="menuitem" data-export="csv">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                      stroke-linejoin="round" aria-hidden="true">
-                      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-                      <path d="M14 3v5h5M9 13h6M9 17h6" />
-                    </svg>
-                    CSV (.csv)
-                  </button>
-                  <button type="button" role="menuitem" data-export="pdf">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                      stroke-linejoin="round" aria-hidden="true">
-                      <path d="M6 9V3h12v6" />
-                      <rect x="3" y="9" width="18" height="9" rx="2" />
-                      <path d="M7 14h10v7H7z" />
-                    </svg>
-                    PDF (cetak)
-                  </button>
-                </div>
-              </div>
             </form>
+
+            <!-- EKSPOR (di luar form, pola sama seperti laporan) -->
+            <div class="ekspor-wrap">
+              <button type="button" class="btn-sm solid ekspor" data-ekspor-btn aria-haspopup="true"
+                aria-expanded="false">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
+                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <path d="M10 3.5v9M6.5 9.5 10 13l3.5-3.5M4 16h12" />
+                </svg>
+                Ekspor
+                <svg class="chev" xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"
+                  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <path d="m2 3.5 3 3 3-3" />
+                </svg>
+              </button>
+              <ul class="filter-menu ekspor-menu" hidden>
+                <li data-fmt="xls">Excel (.xls)</li>
+                <li data-fmt="csv">CSV (.csv)</li>
+                <li data-fmt="pdf">PDF</li>
+              </ul>
+            </div>
           </div>
         </div>
 
-        <!-- Chip filter aktif (diisi script di bawah) -->
+        <!-- Chip filter aktif -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
         <div class="table-wrap">
@@ -414,29 +521,8 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
               <?php if (count($sanksi) > 0): ?>
                 <?php foreach ($sanksi as $row): ?>
                   <?php
-                  $tgl_mulai = strtotime($row['tgl_mulai']);
-                  $tgl_selesai = strtotime($row['tgl_selesai']);
-
-                  $is_aktif = ($tgl_selesai >= strtotime(date('Y-m-d')));
-                  $is_permanen = ($row['jenis_tanggungan'] === 'Suspen permanen');
-
-                  // Sedang disuspen: chip merah berisi jenis sanksi.
-                  // Sudah selesai: chip hijau "Aktif" (peminjam bisa meminjam lagi).
-                  if ($is_aktif) {
-                    $ket_class = 'chip-bad';
-                    $ket_text = $row['jenis_tanggungan'];
-                  } else {
-                    $ket_class = 'chip-ok';
-                    $ket_text = 'Aktif';
-                  }
-
-                  if (!$is_aktif) {
-                    $periode_text = 'Selesai';
-                  } elseif ($is_permanen) {
-                    $periode_text = date('d', $tgl_mulai) . ' ' . $bulan_indo[(int) date('n', $tgl_mulai)] . ' ' . date('Y', $tgl_mulai) . ' – Permanen';
-                  } else {
-                    $periode_text = formatPeriode($tgl_mulai, $tgl_selesai, $bulan_indo);
-                  }
+                    [$ket_class, $ket_text, $periode_text] = sanksiInfo($row, $bulan_indo);
+                    $tgl_mulai = strtotime($row['tgl_mulai']);
                   ?>
                   <tr>
                     <td data-label="Nomor Identitas"><?= htmlspecialchars($row['no_identitas']) ?></td>
@@ -479,11 +565,10 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
   <script src="../assets/js/common.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
 
-  <!-- ========== URUTKAN TABEL + EKSPOR ========== -->
+  <!-- ========== URUTKAN TABEL ========== -->
   <script>
     (function () {
       'use strict';
-
       var tabel = document.getElementById('tblSanksi');
       if (!tabel) return;
       var tbody = tabel.querySelector('tbody');
@@ -495,7 +580,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
       }
       function teks(el) { return (el ? el.textContent : '').replace(/\s+/g, ' ').trim(); }
 
-      /* ---------- Urutkan: klik = naik (1→10 / A→Z), klik lagi = turun (10→1 / Z→A) ---------- */
       function urutkan(th, arah) {
         var idx = semuaTh.indexOf(th);
         var tipe = th.dataset.type;
@@ -514,7 +598,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
           return arah === 'ascending' ? hasil : -hasil;
         });
         rows.forEach(function (r) { tbody.appendChild(r); });
-
         ths.forEach(function (t) {
           t.setAttribute('aria-sort', t === th ? arah : 'none');
         });
@@ -526,98 +609,40 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
           urutkan(th, arah);
         });
       });
+    })();
+  </script>
 
-      /* ---------- Ekspor ---------- */
-      var dd = document.getElementById('ddExport');
-      var btnExport = document.getElementById('exportBtn');
+  <!-- ========== EKSPOR (server-side, pola laporan) ========== -->
+  <script>
+    (function () {
+      const formFilter = document.getElementById('filterForm');
+      const wrap = document.querySelector('.ekspor-wrap');
+      const btn = wrap.querySelector('[data-ekspor-btn]');
+      const menu = wrap.querySelector('.ekspor-menu');
 
-      function tutupMenu() {
-        dd.classList.remove('open');
-        btnExport.setAttribute('aria-expanded', 'false');
+      function buka(b) {
+        menu.hidden = !b;
+        btn.setAttribute('aria-expanded', b ? 'true' : 'false');
       }
-      btnExport.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        var buka = !dd.classList.contains('open');
-        dd.classList.toggle('open', buka);
-        btnExport.setAttribute('aria-expanded', buka ? 'true' : 'false');
-      });
-      document.addEventListener('click', function (e) {
-        if (!dd.contains(e.target)) tutupMenu();
-      });
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') tutupMenu(); });
-
-      // Data diambil dari tabel yang sedang tampil (ikut filter & urutan terakhir)
-      function ambilData() {
-        var kepala = semuaTh.map(teks);
-        var isi = barisData().map(function (tr) {
-          return Array.prototype.slice.call(tr.children).map(teks);
+      btn.addEventListener('click', function (e) { e.preventDefault(); buka(menu.hidden); });
+      menu.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () {
+          const p = new URLSearchParams(new FormData(formFilter));
+          Array.from(p.keys()).forEach(function (k) { if (!p.get(k)) p.delete(k); });
+          p.set('export', li.dataset.fmt);
+          const url = '?' + p.toString();
+          buka(false);
+          if (li.dataset.fmt === 'pdf') window.open(url, '_blank');
+          else window.location.href = url;
         });
-        return { kepala: kepala, isi: isi };
-      }
-
-      function namaFile(ext) {
-        var d = new Date();
-        function p(n) { return (n < 10 ? '0' : '') + n; }
-        return 'sanksi_' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '.' + ext;
-      }
-      function unduh(blob, nama) {
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = nama;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      }
-      function esc(s) {
-        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      }
-
-      function exportCsv(data) {
-        // Pemisah titik koma + BOM agar langsung rapi di Excel (pengaturan regional Indonesia)
-        function sel(v) { return '"' + String(v).replace(/"/g, '""') + '"'; }
-        var baris = [data.kepala].concat(data.isi).map(function (r) { return r.map(sel).join(';'); });
-        var blob = new Blob(['\ufeff' + baris.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-        unduh(blob, namaFile('csv'));
-      }
-
-      function exportXls(data) {
-        var h = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">'
-          + '<head><meta charset="utf-8"></head><body><table border="1"><thead><tr>';
-        data.kepala.forEach(function (k) { h += '<th style="background:#e6e4f8">' + esc(k) + '</th>'; });
-        h += '</tr></thead><tbody>';
-        data.isi.forEach(function (r) {
-          h += '<tr>';
-          r.forEach(function (c) { h += '<td style="mso-number-format:\'\\@\'">' + esc(c) + '</td>'; });
-          h += '</tr>';
-        });
-        h += '</tbody></table></body></html>';
-        unduh(new Blob(['\ufeff' + h], { type: 'application/vnd.ms-excel;charset=utf-8;' }), namaFile('xls'));
-      }
-
-      dd.addEventListener('click', function (e) {
-        var item = e.target.closest('[data-export]');
-        if (!item) return;
-        var jenis = item.dataset.export;
-        tutupMenu();
-
-        var data = ambilData();
-        if (data.isi.length === 0) {
-          alert('Tidak ada data untuk diekspor.');
-          return;
-        }
-        if (jenis === 'csv') exportCsv(data);
-        else if (jenis === 'xls') exportXls(data);
-        else if (jenis === 'pdf') window.print(); // di dialog cetak pilih "Simpan sebagai PDF"
       });
+      document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) buka(false); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') buka(false); });
     })();
   </script>
 
   <!-- ========== FILTER PANEL ========== -->
   <script>
-    // ---------- Filter panel sanksi (adaptasi filter.js untuk status/jenis/tanggal) ----------
     (function () {
       'use strict';
       function $(id) { return document.getElementById(id); }
@@ -631,7 +656,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
         var back = $('fxBackdrop');
         if (!wrap || !btn || !panel) return;
 
-        // Pindahkan backdrop ke <body> supaya benar-benar menutup seluruh halaman
         if (back && back.parentNode !== document.body) document.body.appendChild(back);
 
         var badge = $('fxBadge');
@@ -652,7 +676,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
         var NAMA_STATUS = { aktif: 'Suspen Aktif', selesai: 'Selesai' };
         var draft = {};
 
-        /* ---------- util tanggal ---------- */
         function pad(n) { return (n < 10 ? '0' : '') + n; }
         function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
         function rentang(p) {
@@ -680,12 +703,8 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
           return '';
         }
 
-        /* ---------- state ---------- */
         function terapan() {
-          return {
-            status: hv('status'), jenis: hv('jenis'),
-            dari: hv('dari'), sampai: hv('sampai')
-          };
+          return { status: hv('status'), jenis: hv('jenis'), dari: hv('dari'), sampai: hv('sampai') };
         }
         function salin() { draft = terapan(); }
         function jumlah(d) {
@@ -697,7 +716,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
           info.classList.toggle('err', !!err);
         }
 
-        /* ---------- tampilan panel ---------- */
         function gambar() {
           if (boxPreset) boxPreset.querySelectorAll('.fx-chip').forEach(function (c) {
             var p = c.dataset.preset, r = rentang(p), aktif;
@@ -708,10 +726,8 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
           if (boxStatus) boxStatus.querySelectorAll('.fx-chip').forEach(function (c) {
             c.classList.toggle('on', c.dataset.status === draft.status);
           });
-
           if (inDari) { inDari.value = draft.dari; inDari.max = draft.sampai || ''; }
           if (inSampai) { inSampai.value = draft.sampai; inSampai.min = draft.dari || ''; }
-
           if (selJenis) selJenis.value = draft.jenis;
 
           var n = jumlah(draft);
@@ -726,7 +742,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
           if (b) { salin(); gambar(); }
         }
 
-        /* ---------- kirim ---------- */
         function kirim(n) {
           n = n || {};
           hs('status', n.status || '');
@@ -736,7 +751,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
           if (form) form.submit();
         }
 
-        /* ---------- chip filter aktif ---------- */
         function renderAktif() {
           var now = terapan(), n = jumlah(now);
           btn.classList.toggle('active', n > 0);
@@ -746,7 +760,7 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
           var items = [];
           if (now.dari || now.sampai) items.push({ t: 'Periode: ' + teksTanggal(now), hapus: ['dari', 'sampai'] });
           if (now.status) items.push({ t: 'Status: ' + (NAMA_STATUS[now.status] || now.status), hapus: ['status'] });
-          if (now.jenis) items.push({ t: 'Jenis: ' + now.jenis, hapus: ['jenis'] });
+          if (now.jenis)  items.push({ t: 'Jenis: ' + now.jenis, hapus: ['jenis'] });
 
           boxAktif.innerHTML = '';
           boxAktif.hidden = items.length === 0;
@@ -778,7 +792,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
           }
         }
 
-        /* ---------- buka / tutup ---------- */
         document.addEventListener('click', function (e) {
           var t = e.target;
           if (!t || !t.closest) return;
@@ -788,7 +801,6 @@ elseif ($filter_status === 'selesai') $judul_panel = 'Suspen Selesai';
         }, true);
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') buka(false); });
 
-        /* ---------- isi panel ---------- */
         on(boxPreset, 'click', function (e) {
           var c = e.target.closest('.fx-chip'); if (!c) return;
           var r = rentang(c.dataset.preset);
