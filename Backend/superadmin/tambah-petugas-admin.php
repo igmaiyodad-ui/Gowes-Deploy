@@ -165,7 +165,6 @@ try {
 
   <style>
       /* Style khusus halaman ini (Tombol & Search) */
-      .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
       .btn-aesthetic {
           display: inline-flex; align-items: center; justify-content: center; gap: 8px;
           height: 36px; padding: 0 18px; border-radius: 10px;
@@ -829,6 +828,30 @@ try {
               }
           });
       }
+
+      // ==========================================
+      // FUNGSI AUTO-HIDE NOTIFIKASI (BARU)
+      // ==========================================
+      document.addEventListener("DOMContentLoaded", function() {
+          // Mencari semua elemen dengan class alert-success atau alert-error
+          const alerts = document.querySelectorAll('.alert-success, .alert-error');
+          
+          alerts.forEach(function(alert) {
+              // Set waktu 3 detik (3000 milidetik) sebelum notifikasi mulai memudar
+              setTimeout(function() {
+                  // Efek transisi halus (memudar dan sedikit naik)
+                  alert.style.transition = "opacity 0.5s ease, transform 0.5s ease";
+                  alert.style.opacity = "0";
+                  alert.style.transform = "translateY(-10px)";
+                  
+                  // Menghapus elemen dari DOM setelah animasi selesai (0.5 detik kemudian)
+                  setTimeout(function() {
+                      alert.remove(); 
+                  }, 500); 
+                  
+              }, 3000); // 3000 = 3 detik. Ubah angka ini jika ingin lebih lama/cepat.
+          });
+      });
   </script>
 </body>
 </html>

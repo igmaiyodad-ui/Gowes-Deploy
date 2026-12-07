@@ -41,25 +41,29 @@ $label_status = [
 ];
 
 // ==========================================
-// 4. QUERY DATA PENGEMBALIAN
+// 4. QUERY DATA PENGEMBALIAN (MENUNGGU ACC PETUGAS)
 // ==========================================
-$where_clauses = ["p.waktu_kembali IS NOT NULL"];
+// Hanya pengembalian yang BELUM di-ACC petugas.
+// Setelah petugas ACC (status = 'selesai'), data otomatis hilang
+// dari halaman ini dan pindah ke Riwayat Peminjaman.
+// Kolom yang dipakai: peminjaman.status_peminjaman (default 'Menunggu').
+// >>> Jika petugas memakai nilai selain 'Selesai' saat ACC, ganti di bawah.
+$where_clauses = [
+  "p.waktu_kembali IS NOT NULL",
+  "LOWER(p.status_peminjaman) <> 'selesai'"
+];
 $params = [];
 
-// Default tampilkan HARI INI bila tidak ada filter tanggal
-if ($dari === '' && $sampai === '') {
-  $where_clauses[] = "DATE(p.waktu_kembali) = CURRENT_DATE";
-} else {
-  if ($dari !== '') {
-    $where_clauses[] = "p.waktu_kembali >= :dari";
-    $params[':dari'] = str_replace('T', ' ', $dari) . ':00';
-  }
-  if ($sampai !== '') {
-    $dt = new DateTime(str_replace('T', ' ', $sampai));
-    $dt->modify('+1 minute');
-    $where_clauses[] = "p.waktu_kembali < :sampai";
-    $params[':sampai'] = $dt->format('Y-m-d H:i:s');
-  }
+// Filter tanggal opsional (tanpa filter = tampilkan semua yang menunggu ACC)
+if ($dari !== '') {
+  $where_clauses[] = "p.waktu_kembali >= :dari";
+  $params[':dari'] = str_replace('T', ' ', $dari) . ':00';
+}
+if ($sampai !== '') {
+  $dt = new DateTime(str_replace('T', ' ', $sampai));
+  $dt->modify('+1 minute');
+  $where_clauses[] = "p.waktu_kembali < :sampai";
+  $params[':sampai'] = $dt->format('Y-m-d H:i:s');
 }
 
 if (!empty($search)) {
@@ -178,7 +182,7 @@ if ($filter_status !== '') {
       <header class="topbar-a">
         <div>
           <h1 class="page-title">Pengembalian</h1>
-          <p class="page-sub">Verifikasi bukti digital pengembalian</p>
+          <p class="page-sub">Pengembalian yang menunggu verifikasi petugas</p>
         </div>
         <span class="pill">Super Admin</span>
       </header>
@@ -201,7 +205,7 @@ if ($filter_status !== '') {
                   <circle cx="9" cy="9" r="5.5" />
                   <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
-                <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama / Unit"
+                <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama"
                   aria-label="Cari NIM, Nama, atau Unit" value="<?= htmlspecialchars($search) ?>">
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
@@ -333,7 +337,7 @@ if ($filter_status !== '') {
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="7" data-label="" class="empty-state">Belum ada aktivitas pengembalian unit hari ini.</td>
+                  <td colspan="7" data-label="" class="empty-state">Tidak ada pengembalian yang menunggu verifikasi petugas.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -362,7 +366,7 @@ if ($filter_status !== '') {
         <div class="dm-row"><span>Status</span><span id="dmStatus"></span></div>
       </div>
       <div class="dm-foot">
-        <button type="button" onclick="tutupDetail()">Keluar</button>
+        <button type="button" onclick="tutupDetail()">Tutup</button>
       </div>
     </div>
   </div>
@@ -643,4 +647,4 @@ if ($filter_status !== '') {
   </script>
 </body>
 
-</html>
+</html> 

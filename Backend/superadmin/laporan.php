@@ -22,7 +22,8 @@ if (!in_array($filter_kondisi, ['baik', 'perawatan', 'rusak'], true)) {
   $filter_kondisi = '';
 }
 
-function parseRentang($v) {
+function parseRentang($v)
+{
   return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $v) ? $v : '';
 }
 $dari = parseRentang(isset($_GET['dari']) ? trim($_GET['dari']) : '');
@@ -96,12 +97,15 @@ try {
 // ==========================================
 // 4. HELPER FUNCTIONS
 // ==========================================
-function evaluasiKondisi($row) {
+function evaluasiKondisi($row)
+{
   $is_rusak = ($row['nilai_ban'] <= 2 || $row['nilai_rem'] <= 2 || $row['nilai_rantai'] <= 2 || $row['nilai_rangka_bodi'] <= 2);
   $is_perlu_perawatan = ($row['nilai_ban'] <= 4 || $row['nilai_rem'] <= 4 || $row['nilai_rantai'] <= 4 || $row['nilai_rangka_bodi'] <= 4);
 
-  if ($is_rusak) return ['rusak', 'chip-bad', 'Rusak'];
-  if ($is_perlu_perawatan) return ['perawatan', 'chip-warn', 'Perlu perawatan'];
+  if ($is_rusak)
+    return ['rusak', 'chip-bad', 'Rusak'];
+  if ($is_perlu_perawatan)
+    return ['perawatan', 'chip-warn', 'Perlu perawatan'];
   return ['baik', 'chip-ok', 'Baik'];
 }
 
@@ -112,8 +116,10 @@ if ($filter_kondisi !== '') {
   }));
 }
 
-function formatTanggalIndo($dateString) {
-  if (!$dateString) return '-';
+function formatTanggalIndo($dateString)
+{
+  if (!$dateString)
+    return '-';
   $bulan = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   $date = new DateTime($dateString);
   return $date->format('d') . ' ' . $bulan[(int) $date->format('n')] . ' ' . $date->format('Y');
@@ -121,15 +127,19 @@ function formatTanggalIndo($dateString) {
 
 // Ringkasan filter untuk ekspor
 $info_filter = [];
-if ($label_rentang !== '') $info_filter[] = 'Waktu: ' . $label_rentang;
-if ($filter_kondisi !== '') $info_filter[] = 'Kondisi: ' . $label_kondisi[$filter_kondisi];
-if ($search !== '') $info_filter[] = 'Pencarian: ' . $search;
+if ($label_rentang !== '')
+  $info_filter[] = 'Waktu: ' . $label_rentang;
+if ($filter_kondisi !== '')
+  $info_filter[] = 'Kondisi: ' . $label_kondisi[$filter_kondisi];
+if ($search !== '')
+  $info_filter[] = 'Pencarian: ' . $search;
 
 // ==========================================
 // 5. LOGIKA EKSPOR (XLS, CSV, PDF)
 // ==========================================
 if (isset($_GET['export'])) {
-  if (ob_get_length()) ob_end_clean();
+  if (ob_get_length())
+    ob_end_clean();
   $tipe = in_array($_GET['export'], ['csv', 'pdf'], true) ? $_GET['export'] : 'xls';
   $filename = "Laporan_Kondisi_GOWES_" . date('Ymd_His') . "." . $tipe;
 
@@ -143,11 +153,11 @@ if (isset($_GET['export'])) {
     foreach ($laporan as $row) {
       [, , $statusTeks] = evaluasiKondisi($row);
       fputcsv($out, [
-        $no++, 
-        formatTanggalIndo($row['tgl_lapor']), 
-        $row['kode_qr'], 
-        $row['nama'], 
-        $statusTeks, 
+        $no++,
+        formatTanggalIndo($row['tgl_lapor']),
+        $row['kode_qr'],
+        $row['nama'],
+        $statusTeks,
         $row['keterangan'] ?: '-'
       ], ';', '"', '\\');
     }
@@ -160,7 +170,8 @@ if (isset($_GET['export'])) {
     echo "<!doctype html><html lang='id'><head><meta charset='utf-8'><title>Laporan Kondisi GOWES</title>";
     echo "<style>@page{size:A4 landscape;margin:14mm}body{font-family:Arial,sans-serif;font-size:12px}h2{text-align:center}table{border-collapse:collapse;width:100%;margin-top:14px}th{background:#3b2fa6;color:#fff;border:1px solid #334155;padding:8px;}td{border:1px solid #cbd5e1;padding:6px 8px;text-align:center}</style></head><body onload='window.print()'>";
     echo "<h2>LAPORAN KONDISI GOWES</h2>";
-    if ($info_filter) echo "<p style='text-align:center'>" . htmlspecialchars(implode(' | ', $info_filter)) . "</p>";
+    if ($info_filter)
+      echo "<p style='text-align:center'>" . htmlspecialchars(implode(' | ', $info_filter)) . "</p>";
     echo "<table><thead><tr><th>No</th><th>Tanggal</th><th>Unit</th><th>Nama</th><th>Kondisi</th><th>Keterangan</th></tr></thead><tbody>";
     $no = 1;
     foreach ($laporan as $row) {
@@ -201,6 +212,99 @@ if (isset($_GET['export'])) {
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
+
+  <style>
+    /* ==========================================
+       TABEL LAPORAN: gaya datar seperti desain
+       (khusus halaman ini, tidak memengaruhi halaman lain)
+       ========================================== */
+    .table-wrap.flat {
+      border: 0;
+      border-radius: 0;
+    }
+
+    .flat .tbl th {
+      background: transparent;
+      padding: 12px 20px 12px 0;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .flat .tbl td {
+      background: transparent;
+      padding: 14px 20px 14px 0;
+      font-size: 13px;
+      height: 54px;
+      font-weight: 400;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .flat .tbl tbody tr:hover td {
+      background: #faf9ff;
+    }
+
+    .flat .tbl tr:last-child td {
+      border-bottom: 1px solid var(--line);
+    }
+
+    /* Kolom terakhir di tabel ini adalah Keterangan: rata kiri, melebar */
+    .flat .tbl th:last-child,
+    .flat .tbl td:last-child,
+    .flat .tbl th:nth-last-child(2),
+    .flat .tbl td:nth-last-child(2) {
+      width: auto;
+      text-align: left !important;
+    }
+
+    /* Label kondisi kecil seperti di desain */
+    .flat .chip {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+
+    /* Header yang bisa diurutkan (Tanggal, Unit, Nama) */
+    .sort-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .sort-btn svg {
+      width: 13px;
+      height: 13px;
+      opacity: .55;
+      transition: opacity .15s, color .15s, transform .15s;
+    }
+
+    .sort-btn:hover svg,
+    th[aria-sort] .sort-btn svg {
+      opacity: 1;
+      color: var(--primary);
+    }
+
+    th[aria-sort="ascending"] .sort-btn svg {
+      transform: scaleY(-1);
+    }
+
+    .sort-btn:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+  </style>
 </head>
 
 <body class="admin" data-peran="superadmin">
@@ -257,7 +361,7 @@ if (isset($_GET['export'])) {
                   <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
                 <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama"
-                  aria-label="Cari NIM atau Nama" value="<?= htmlspecialchars($search) ?>">
+                  aria-label="Cari NIM, Nama, atau Unit" value="<?= htmlspecialchars($search) ?>">
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
@@ -360,13 +464,34 @@ if (isset($_GET['export'])) {
         <!-- Chip filter aktif (diisi script di bawah) -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
-        <div class="table-wrap">
-          <table class="tbl">
+        <div class="table-wrap flat">
+          <table class="tbl" id="tblLaporan">
             <thead>
               <tr>
-                <th>Tanggal</th>
-                <th>Unit</th>
-                <th>Nama</th>
+                <th>
+                  <button type="button" class="sort-btn" data-sort-label="Tanggal">Tanggal
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                      stroke-linecap="round" aria-hidden="true">
+                      <path d="M1.5 3h11M1.5 7h8M1.5 11h5" />
+                    </svg>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" class="sort-btn" data-sort-label="Unit">Unit
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                      stroke-linecap="round" aria-hidden="true">
+                      <path d="M1.5 3h11M1.5 7h8M1.5 11h5" />
+                    </svg>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" class="sort-btn" data-sort-label="Nama">Nama
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                      stroke-linecap="round" aria-hidden="true">
+                      <path d="M1.5 3h11M1.5 7h8M1.5 11h5" />
+                    </svg>
+                  </button>
+                </th>
                 <th>Kondisi</th>
                 <th>Keterangan</th>
               </tr>
@@ -375,20 +500,25 @@ if (isset($_GET['export'])) {
               <?php if (count($laporan) > 0): ?>
                 <?php foreach ($laporan as $row): ?>
                   <?php
-                    [, $chip_class, $status_text] = evaluasiKondisi($row);
-                    $ket = trim((string) ($row['keterangan'] ?? ''));
+                  [, $chip_class, $status_text] = evaluasiKondisi($row);
+                  $ket = trim((string) ($row['keterangan'] ?? ''));
                   ?>
                   <tr>
-                    <td data-label="Tanggal" class="col-waktu"><?= formatTanggalIndo($row['tgl_lapor']) ?></td>
-                    <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td data-label="Tanggal" class="col-waktu" data-val="<?= htmlspecialchars($row['tgl_lapor']) ?>">
+                      <?= formatTanggalIndo($row['tgl_lapor']) ?></td>
+                    <td data-label="Unit" data-val="<?= htmlspecialchars($row['kode_qr']) ?>">
+                      <strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
+                    <td data-label="Nama" data-val="<?= htmlspecialchars($row['nama']) ?>">
+                      <?= htmlspecialchars($row['nama']) ?></td>
                     <td data-label="Kondisi"><span class="chip <?= $chip_class ?>"><?= $status_text ?></span></td>
-                    <td data-label="Keterangan" style="white-space: normal; word-break: break-word;"><?= $ket !== '' ? htmlspecialchars($ket) : '-' ?></td>
+                    <td data-label="Keterangan" style="white-space: normal; word-break: break-word;">
+                      <?= $ket !== '' ? htmlspecialchars($ket) : '-' ?></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="5" data-label="" style="text-align: center; color: var(--muted); padding: 32px;">Tidak ada data laporan kondisi ditemukan.</td>
+                  <td colspan="5" data-label="" style="text-align: center !important; color: var(--muted); padding: 32px;">
+                    Tidak ada data laporan kondisi ditemukan.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -423,6 +553,35 @@ if (isset($_GET['export'])) {
   <script>
     const formFilter = document.getElementById('filterForm');
 
+    // ---------- Urutkan kolom (Tanggal, Unit, Nama) ----------
+    (function () {
+      const table = document.getElementById('tblLaporan');
+      if (!table) return;
+      const tbody = table.tBodies[0];
+
+      table.querySelectorAll('th .sort-btn').forEach(function (btn) {
+        const th = btn.closest('th');
+        btn.addEventListener('click', function () {
+          const idx = th.cellIndex;
+          const dir = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+
+          table.querySelectorAll('th[aria-sort]').forEach(function (o) { o.removeAttribute('aria-sort'); });
+          th.setAttribute('aria-sort', dir);
+
+          const rows = Array.from(tbody.querySelectorAll('tr')).filter(function (r) {
+            return !r.querySelector('td[colspan]');
+          });
+          rows.sort(function (a, b) {
+            const x = a.cells[idx].dataset.val || a.cells[idx].textContent.trim();
+            const y = b.cells[idx].dataset.val || b.cells[idx].textContent.trim();
+            const c = x.localeCompare(y, 'id', { numeric: true, sensitivity: 'base' });
+            return dir === 'ascending' ? c : -c;
+          });
+          rows.forEach(function (r) { tbody.appendChild(r); });
+        });
+      });
+    })();
+
     // ---------- Ekspor ----------
     (function () {
       const wrap = document.querySelector('.ekspor-wrap');
@@ -443,7 +602,7 @@ if (isset($_GET['export'])) {
         li.addEventListener('click', function () {
           // Ekspor memakai filter yang sedang berlaku (input hidden di form)
           const p = new URLSearchParams(new FormData(formFilter));
-          Array.from(p.keys()).forEach(function (k) { if (!p.get(k)) p.delete(k); });
+          Array.from(p.keys()).forEach(function (k) {if (!p.get(k)) p.delete(k);});
           p.set('export', li.dataset.fmt);
           const url = '?' + p.toString();
           buka(false);
@@ -452,15 +611,15 @@ if (isset($_GET['export'])) {
         });
       });
 
-      document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) buka(false); });
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') buka(false); });
+      document.addEventListener('click', function (e) {if (!wrap.contains(e.target)) buka(false);});
+      document.addEventListener('keydown', function (e) {if (e.key === 'Escape') buka(false);});
     })();
 
     // ---------- Filter panel (adaptasi filter.js untuk kondisi) ----------
     (function () {
       'use strict';
-      function $(id) { return document.getElementById(id); }
-      function on(el, ev, fn) { if (el) el.addEventListener(ev, fn); }
+      function $(id) {return document.getElementById(id);}
+      function on(el, ev, fn) {if (el) el.addEventListener(ev, fn);}
 
       function init() {
         var wrap = $('fxWrap');
@@ -480,31 +639,31 @@ if (isset($_GET['export'])) {
           dari: $('dariInput'),
           sampai: $('sampaiInput')
         };
-        function hv(k) { return H[k] ? H[k].value : ''; }
-        function hs(k, v) { if (H[k]) H[k].value = v; }
+        function hv(k) {return H[k] ? H[k].value : '';}
+        function hs(k, v) {if (H[k]) H[k].value = v;}
 
-        var NAMA_KONDISI = { baik: 'Baik', perawatan: 'Perlu perawatan', rusak: 'Rusak' };
+        var NAMA_KONDISI = {baik: 'Baik', perawatan: 'Perlu perawatan', rusak: 'Rusak'};
         var JAM_AWAL = '00:00', JAM_AKHIR = '23:59';
         var draft = {};
 
-        function pad(n) { return (n < 10 ? '0' : '') + n; }
-        function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-        function tgl(v) { return v ? v.split('T')[0] : ''; }
-        function jam(v, def) { return (v && v.indexOf('T') > -1 && v.split('T')[1]) || def; }
+        function pad(n) {return (n < 10 ? '0' : '') + n;}
+        function iso(d) {return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());}
+        function tgl(v) {return v ? v.split('T')[0] : '';}
+        function jam(v, def) {return (v && v.indexOf('T') > -1 && v.split('T')[1]) || def;}
         function rentang(p) {
           var t = new Date(), a = new Date();
-          if (p === 'hari-ini') return { dari: iso(t), sampai: iso(t) };
-          if (p === 'kemarin') { a.setDate(t.getDate() - 1); return { dari: iso(a), sampai: iso(a) }; }
-          if (p === '7') { a.setDate(t.getDate() - 6); return { dari: iso(a), sampai: iso(t) }; }
-          if (p === '30') { a.setDate(t.getDate() - 29); return { dari: iso(a), sampai: iso(t) }; }
-          if (p === 'bulan-ini') return { dari: iso(new Date(t.getFullYear(), t.getMonth(), 1)), sampai: iso(t) };
-          return { dari: '', sampai: '' };
+          if (p === 'hari-ini') return {dari: iso(t), sampai: iso(t)};
+          if (p === 'kemarin') {a.setDate(t.getDate() - 1); return {dari: iso(a), sampai: iso(a)};}
+          if (p === '7') {a.setDate(t.getDate() - 6); return {dari: iso(a), sampai: iso(t)};}
+          if (p === '30') {a.setDate(t.getDate() - 29); return {dari: iso(a), sampai: iso(t)};}
+          if (p === 'bulan-ini') return {dari: iso(new Date(t.getFullYear(), t.getMonth(), 1)), sampai: iso(t)};
+          return {dari: '', sampai: ''};
         }
         function cantik(s) {
           var p = s.split('-');
-          return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+          return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric'});
         }
-        function titik(j) { return j.replace(':', '.'); }
+        function titik(j) {return j.replace(':', '.');}
         function teksTanggal(n) {
           var a = n.dari ? cantik(n.dari) + (n.dariJam !== JAM_AWAL ? ' ' + titik(n.dariJam) : '') : '';
           var b = n.sampai ? cantik(n.sampai) + (n.sampaiJam !== JAM_AKHIR ? ' ' + titik(n.sampaiJam) : '') : '';
@@ -528,7 +687,7 @@ if (isset($_GET['export'])) {
             dariJam: jam(hv('dari'), JAM_AWAL), sampaiJam: jam(hv('sampai'), JAM_AKHIR)
           };
         }
-        function salin() { draft = terapan(); }
+        function salin() {draft = terapan();}
         function jumlah(d) {
           return (d.kondisi ? 1 : 0) + ((d.dari || d.sampai) ? 1 : 0);
         }
@@ -549,11 +708,11 @@ if (isset($_GET['export'])) {
             c.classList.toggle('on', c.dataset.kondisi === draft.kondisi);
           });
 
-          if (inDari) { inDari.value = draft.dari; inDari.max = draft.sampai || ''; }
-          if (inSampai) { inSampai.value = draft.sampai; inSampai.min = draft.dari || ''; }
+          if (inDari) {inDari.value = draft.dari; inDari.max = draft.sampai || '';}
+          if (inSampai) {inSampai.value = draft.sampai; inSampai.min = draft.dari || '';}
 
-          if (inJamDari) { inJamDari.disabled = !draft.dari; inJamDari.value = draft.dariJam; }
-          if (inJamSampai) { inJamSampai.disabled = !draft.sampai; inJamSampai.value = draft.sampaiJam; }
+          if (inJamDari) {inJamDari.disabled = !draft.dari; inJamDari.value = draft.dariJam;}
+          if (inJamSampai) {inJamSampai.disabled = !draft.sampai; inJamSampai.value = draft.sampaiJam;}
           if (boxJam) boxJam.querySelectorAll('.fx-chip').forEach(function (c) {
             var p = c.dataset.jam.split('-');
             c.classList.toggle('on', p[0] === draft.dariJam && p[1] === draft.sampaiJam);
@@ -567,7 +726,7 @@ if (isset($_GET['export'])) {
           panel.hidden = !b;
           if (back) back.hidden = !b;
           btn.setAttribute('aria-expanded', b ? 'true' : 'false');
-          if (b) { salin(); gambar(); }
+          if (b) {salin(); gambar();}
         }
 
         function kirim(n) {
@@ -586,12 +745,12 @@ if (isset($_GET['export'])) {
         function renderAktif() {
           var now = terapan(), n = jumlah(now);
           btn.classList.toggle('active', n > 0);
-          if (badge) { badge.textContent = n; badge.hidden = n === 0; }
+          if (badge) {badge.textContent = n; badge.hidden = n === 0;}
           if (!boxAktif) return;
 
           var items = [];
-          if (now.dari || now.sampai) items.push({ t: 'Tanggal: ' + teksTanggal(now), hapus: ['dari', 'sampai', 'dariJam', 'sampaiJam'] });
-          if (now.kondisi) items.push({ t: 'Kondisi: ' + (NAMA_KONDISI[now.kondisi] || now.kondisi), hapus: ['kondisi'] });
+          if (now.dari || now.sampai) items.push({t: 'Tanggal: ' + teksTanggal(now), hapus: ['dari', 'sampai', 'dariJam', 'sampaiJam']});
+          if (now.kondisi) items.push({t: 'Kondisi: ' + (NAMA_KONDISI[now.kondisi] || now.kondisi), hapus: ['kondisi']});
 
           boxAktif.innerHTML = '';
           boxAktif.hidden = items.length === 0;
@@ -605,7 +764,7 @@ if (isset($_GET['export'])) {
             x.innerHTML = '&times;';
             x.addEventListener('click', function () {
               var d = terapan();
-              it.hapus.forEach(function (k) { d[k] = ''; });
+              it.hapus.forEach(function (k) {d[k] = '';});
               kirim(d);
             });
             el.appendChild(x);
@@ -616,7 +775,7 @@ if (isset($_GET['export'])) {
             all.type = 'button';
             all.className = 'fx-clear';
             all.textContent = 'Hapus semua';
-            all.addEventListener('click', function () { kirim({}); });
+            all.addEventListener('click', function () {kirim({});});
             boxAktif.appendChild(all);
           }
         }
@@ -624,17 +783,17 @@ if (isset($_GET['export'])) {
         document.addEventListener('click', function (e) {
           var t = e.target;
           if (!t || !t.closest) return;
-          if (t.closest('#fxBtn')) { e.preventDefault(); buka(panel.hidden); return; }
-          if (t.closest('#fxClose') || t.closest('#fxBackdrop')) { buka(false); return; }
+          if (t.closest('#fxBtn')) {e.preventDefault(); buka(panel.hidden); return;}
+          if (t.closest('#fxClose') || t.closest('#fxBackdrop')) {buka(false); return;}
           if (!panel.hidden && !wrap.contains(t)) buka(false);
         }, true);
-        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') buka(false); });
+        document.addEventListener('keydown', function (e) {if (e.key === 'Escape') buka(false);});
 
         on(boxPreset, 'click', function (e) {
           var c = e.target.closest('.fx-chip'); if (!c) return;
           var r = rentang(c.dataset.preset);
           draft.dari = r.dari; draft.sampai = r.sampai;
-          if (!r.dari) { draft.dariJam = JAM_AWAL; draft.sampaiJam = JAM_AKHIR; }
+          if (!r.dari) {draft.dariJam = JAM_AWAL; draft.sampaiJam = JAM_AKHIR;}
           gambar();
         });
         on(boxJam, 'click', function (e) {
@@ -662,11 +821,11 @@ if (isset($_GET['export'])) {
           if (draft.dari && draft.sampai && draft.sampai < draft.dari) draft.dari = draft.sampai;
           gambar();
         });
-        on(inJamDari, 'change', function () { draft.dariJam = inJamDari.value || JAM_AWAL; gambar(); });
-        on(inJamSampai, 'change', function () { draft.sampaiJam = inJamSampai.value || JAM_AKHIR; gambar(); });
+        on(inJamDari, 'change', function () {draft.dariJam = inJamDari.value || JAM_AWAL; gambar();});
+        on(inJamSampai, 'change', function () {draft.sampaiJam = inJamSampai.value || JAM_AKHIR; gambar();});
 
-        on($('fxApply'), 'click', function () { kirim(draft); });
-        on($('fxReset'), 'click', function () { kirim({}); });
+        on($('fxApply'), 'click', function () {kirim(draft);});
+        on($('fxReset'), 'click', function () {kirim({});});
 
         salin();
         gambar();
@@ -678,4 +837,5 @@ if (isset($_GET['export'])) {
     })();
   </script>
 </body>
+
 </html>

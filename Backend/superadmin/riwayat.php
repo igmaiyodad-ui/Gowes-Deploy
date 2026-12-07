@@ -208,6 +208,117 @@ if (isset($_GET['export'])) {
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
+
+  <style>
+    /* ==========================================
+       TABEL RIWAYAT: gaya datar seperti desain
+       (khusus halaman ini, tidak memengaruhi halaman lain)
+       ========================================== */
+    .table-wrap.flat {
+      border: 0;
+      border-radius: 0;
+    }
+
+    .flat .tbl th {
+      background: transparent;
+      padding: 12px 20px 12px 0;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .flat .tbl td {
+      background: transparent;
+      padding: 14px 20px 14px 0;
+      font-size: 13px;
+      height: 56px;
+      font-weight: 400;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .flat .tbl tbody tr:hover td {
+      background: #faf9ff;
+    }
+
+    .flat .tbl tr:last-child td {
+      border-bottom: 1px solid var(--line);
+    }
+
+    /* Semua kolom rata kiri dan lebar mengikuti isi (kolom terakhir = Info) */
+    .flat .tbl th:last-child,
+    .flat .tbl td:last-child,
+    .flat .tbl th:nth-last-child(2),
+    .flat .tbl td:nth-last-child(2) {
+      width: auto;
+      text-align: left !important;
+    }
+
+    /* Waktu mulai/kembali sedikit lebih kecil seperti di desain */
+    .flat .tbl td.col-waktu {
+      font-size: 12px;
+    }
+
+    /* Tombol Detail abu-abu berbentuk pil */
+    .flat .btn-detail {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 64px;
+      height: 28px;
+      padding: 0 14px;
+      border: 1px solid #d4d4dc;
+      border-radius: 99px;
+      background: #ececf1;
+      color: #6b6b80;
+      font: 600 12px inherit;
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+
+    .flat .btn-detail:hover {
+      background: var(--tint);
+      color: var(--primary);
+      border-color: var(--tint);
+    }
+
+    /* Header yang bisa diurutkan */
+    .sort-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .sort-btn svg {
+      width: 13px;
+      height: 13px;
+      opacity: .55;
+      transition: opacity .15s, color .15s, transform .15s;
+    }
+
+    .sort-btn:hover svg,
+    th[aria-sort] .sort-btn svg {
+      opacity: 1;
+      color: var(--primary);
+    }
+
+    th[aria-sort="ascending"] .sort-btn svg {
+      transform: scaleY(-1);
+    }
+
+    .sort-btn:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+  </style>
 </head>
 
 <body class="admin" data-peran="superadmin">
@@ -366,15 +477,50 @@ if (isset($_GET['export'])) {
         <!-- Chip filter aktif -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
-        <div class="table-wrap">
-          <table class="tbl">
+        <div class="table-wrap flat">
+          <table class="tbl" id="tblRiwayat">
             <thead>
               <tr>
-                <th>Nomor Identitas</th>
-                <th>Nama</th>
-                <th>Unit</th>
-                <th>Waktu Mulai</th>
-                <th>Waktu Kembali</th>
+                <th>
+                  <button type="button" class="sort-btn">Nomor Identitas
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                      stroke-linecap="round" aria-hidden="true">
+                      <path d="M1.5 3h11M1.5 7h8M1.5 11h5" />
+                    </svg>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" class="sort-btn">Nama
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                      stroke-linecap="round" aria-hidden="true">
+                      <path d="M1.5 3h11M1.5 7h8M1.5 11h5" />
+                    </svg>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" class="sort-btn">Unit
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                      stroke-linecap="round" aria-hidden="true">
+                      <path d="M1.5 3h11M1.5 7h8M1.5 11h5" />
+                    </svg>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" class="sort-btn">Waktu Mulai
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                      stroke-linecap="round" aria-hidden="true">
+                      <path d="M1.5 3h11M1.5 7h8M1.5 11h5" />
+                    </svg>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" class="sort-btn">Waktu Kembali
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                      stroke-linecap="round" aria-hidden="true">
+                      <path d="M1.5 3h11M1.5 7h8M1.5 11h5" />
+                    </svg>
+                  </button>
+                </th>
                 <th>Info</th>
               </tr>
             </thead>
@@ -399,11 +545,11 @@ if (isset($_GET['export'])) {
                   ];
                   ?>
                   <tr>
-                    <td data-label="Nomor Identitas"><strong><?= htmlspecialchars($row['no_identitas']) ?></strong></td>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
-                    <td data-label="Unit"><span class="chip chip-info"><?= htmlspecialchars($row['kode_qr']) ?></span></td>
-                    <td data-label="Waktu Mulai" class="col-waktu"><?= formatWaktuTabel($row['waktu_mulai'], $durasiTeks) ?></td>
-                    <td data-label="Waktu Kembali" class="col-waktu"><?= formatWaktuTabel($row['waktu_kembali'], $durasiTeks) ?></td>
+                    <td data-label="Nomor Identitas" data-val="<?= htmlspecialchars($row['no_identitas']) ?>"><strong><?= htmlspecialchars($row['no_identitas']) ?></strong></td>
+                    <td data-label="Nama" data-val="<?= htmlspecialchars($row['nama']) ?>"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td data-label="Unit" data-val="<?= htmlspecialchars($row['kode_qr']) ?>"><span class="chip chip-info"><?= htmlspecialchars($row['kode_qr']) ?></span></td>
+                    <td data-label="Waktu Mulai" class="col-waktu" data-val="<?= htmlspecialchars($row['waktu_mulai']) ?>"><?= formatWaktuTabel($row['waktu_mulai'], $durasiTeks) ?></td>
+                    <td data-label="Waktu Kembali" class="col-waktu" data-val="<?= htmlspecialchars($row['waktu_kembali']) ?>"><?= formatWaktuTabel($row['waktu_kembali'], $durasiTeks) ?></td>
                     <td data-label="" class="col-info">
                       <button type="button" class="btn-detail" data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="bukaDetail(this)">Detail</button>
                     </td>
@@ -411,7 +557,7 @@ if (isset($_GET['export'])) {
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="6" class="empty-state">Tidak ada data riwayat peminjaman ditemukan.</td>
+                  <td colspan="6" class="empty-state" style="text-align: center !important;">Tidak ada data riwayat peminjaman ditemukan.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -441,7 +587,7 @@ if (isset($_GET['export'])) {
         <div class="dm-row"><span>Status</span><span id="dmStatus"></span></div>
       </div>
       <div class="dm-foot">
-        <button type="button" onclick="tutupDetail()">Keluar</button>
+        <button type="button" onclick="tutupDetail()">Tutup</button>
       </div>
     </div>
   </div>
@@ -471,6 +617,35 @@ if (isset($_GET['export'])) {
   <script src="../assets/js/loader.js"></script>
   <script>
     const formFilter = document.getElementById('filterForm');
+
+    // ---------- Urutkan kolom ----------
+    (function () {
+      const table = document.getElementById('tblRiwayat');
+      if (!table) return;
+      const tbody = table.tBodies[0];
+
+      table.querySelectorAll('th .sort-btn').forEach(function (btn) {
+        const th = btn.closest('th');
+        btn.addEventListener('click', function () {
+          const idx = th.cellIndex;
+          const dir = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+
+          table.querySelectorAll('th[aria-sort]').forEach(function (o) { o.removeAttribute('aria-sort'); });
+          th.setAttribute('aria-sort', dir);
+
+          const rows = Array.from(tbody.querySelectorAll('tr')).filter(function (r) {
+            return !r.querySelector('td[colspan]');
+          });
+          rows.sort(function (a, b) {
+            const x = a.cells[idx].dataset.val || a.cells[idx].textContent.trim();
+            const y = b.cells[idx].dataset.val || b.cells[idx].textContent.trim();
+            const c = x.localeCompare(y, 'id', { numeric: true, sensitivity: 'base' });
+            return dir === 'ascending' ? c : -c;
+          });
+          rows.forEach(function (r) { tbody.appendChild(r); });
+        });
+      });
+    })();
 
     // ---------- Ekspor ----------
     (function () {
