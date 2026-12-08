@@ -868,4 +868,4 @@ function formatDurasiDetail($mulai, $kembali, $durasi_jam) {
   </script>
 </body>
 
-</html>
+</html> 

@@ -543,5 +543,4 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
         });
     </script>
 </body>
-
 </html>

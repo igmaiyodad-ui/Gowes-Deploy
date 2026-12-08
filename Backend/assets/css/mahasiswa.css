@@ -436,6 +436,16 @@ body.user.scan-page .page {
 .user-pill-btn.logged-in:hover {
     background-color: var(--tint); transform: translateY(-2px);
 }
+/* State aktif (halaman profil & turunannya) */
+.user-pill-btn.logged-in.on {
+    background-color: var(--primary); color: #fff;
+}
+.user-pill-btn.logged-in.on .avatar-sm {
+    background-color: #fff; color: var(--primary);
+}
+.user-pill-btn.logged-in.on:hover {
+    background-color: var(--primary); transform: translateY(-2px);
+}
 
 /* ========================================= */
 /* UTILITY TAMBAHAN (Hasil Scan, dll)        */
@@ -587,4 +597,4 @@ body.user.scan-page .page {
     align-items: center;
     justify-content: center;
     gap: 6px;
-}   
+}

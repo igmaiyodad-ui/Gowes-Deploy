@@ -45,6 +45,26 @@ if (empty($_SESSION['csrf_token'])) {
 $error = '';
 
 // ==========================================
+// HELPER: verifikasi password & status akun
+// ==========================================
+if (!function_exists('verifyPassword')) {
+    function verifyPassword($plain, $hashed) {
+        return password_verify($plain, $hashed) || $plain === $hashed;
+    }
+}
+if (!function_exists('isUserActive')) {
+    /**
+     * Cek status_aktif akun.
+     * - Default 'aktif' bila kolom tidak ada (mis. superadmin lama).
+     * - Nilai valid: 'Aktif' / 'aktif' → true, selain itu false.
+     */
+    function isUserActive($user) {
+        $status = strtolower(trim($user['status_aktif'] ?? 'aktif'));
+        return $status === 'aktif';
+    }
+}
+
+// ==========================================
 // 3. PROSES LOGIN
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -62,69 +82,88 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = "Input terlalu panjang!";
     } elseif (!empty($no_identitas) && !empty($password)) {
         try {
-            // 1. Cek ke tabel Superadmin (Paling Prioritas)
+            // ---------- Fetch semua kandidat user ----------
             $stmt4 = $pdo->prepare("SELECT * FROM superadmin WHERE username = :id");
             $stmt4->execute(['id' => $no_identitas]);
             $superadmin = $stmt4->fetch();
 
-            // Menggunakan password_verify DAN fallback plaintext
-            if ($superadmin && (password_verify($password, $superadmin['password']) || $password === $superadmin['password'])) {
-                session_regenerate_id(true); 
-                $_SESSION['role']          = 'superadmin';
-                $_SESSION['id_superadmin'] = $superadmin['id_superadmin'];
-                $_SESSION['nama']          = $superadmin['username']; 
-                $_SESSION['username']      = $superadmin['username'];
-                header("Location: ../superadmin/dashboard.php"); 
-                exit;
-            }
-
-            // 2. Cek ke tabel Peminjam (Mahasiswa)
             $stmt = $pdo->prepare("SELECT * FROM peminjam WHERE no_identitas = :id");
             $stmt->execute(['id' => $no_identitas]);
             $peminjam = $stmt->fetch();
 
-            if ($peminjam && (password_verify($password, $peminjam['password']) || $password === $peminjam['password'])) {
-                session_regenerate_id(true); 
-                $_SESSION['role']           = 'peminjam';
-                $_SESSION['id_peminjam']    = $peminjam['id_peminjam'];
-                $_SESSION['nama']           = $peminjam['nama']; 
-                $_SESSION['no_identitas']   = $peminjam['no_identitas'];
-                header("Location: ../mahasiswa/peminjaman.php"); 
-                exit;
-            }
-
-            // 3. Cek ke tabel Petugas
             $stmt2 = $pdo->prepare("SELECT * FROM petugas WHERE username = :id");
             $stmt2->execute(['id' => $no_identitas]);
             $petugas = $stmt2->fetch();
 
-            if ($petugas && (password_verify($password, $petugas['password']) || $password === $petugas['password'])) {
-                session_regenerate_id(true);
-                $_SESSION['role']        = 'petugas';
-                $_SESSION['id_petugas']  = $petugas['id_petugas'];
-                $_SESSION['nama']        = $petugas['username']; 
-                $_SESSION['username']    = $petugas['username'];
-                $_SESSION['id_shelter']  = $petugas['id_shelter'];
-                header("Location: ../petugas/dashboard.php"); 
-                exit;
-            }
-
-            // 4. Cek ke tabel Admin
             $stmt3 = $pdo->prepare("SELECT * FROM admin WHERE username = :id");
             $stmt3->execute(['id' => $no_identitas]);
             $admin = $stmt3->fetch();
 
-            if ($admin && (password_verify($password, $admin['password']) || $password === $admin['password'])) {
-                session_regenerate_id(true);
-                $_SESSION['role']      = 'admin';
-                $_SESSION['id_admin']  = $admin['id_admin'];
-                $_SESSION['nama']      = $admin['username']; 
-                $_SESSION['username']  = $admin['username'];
-                header("Location: ../admin/dashboard.php"); 
-                exit;
+            // ---------- 1. Superadmin ----------
+            if ($superadmin && verifyPassword($password, $superadmin['password'])) {
+                if (!isUserActive($superadmin)) {
+                    $error = "Akun Super Admin Anda telah dinonaktifkan. Hubungi administrator.";
+                } else {
+                    session_regenerate_id(true); 
+                    $_SESSION['role']          = 'superadmin';
+                    $_SESSION['id_superadmin'] = $superadmin['id_superadmin'];
+                    $_SESSION['nama']          = $superadmin['username']; 
+                    $_SESSION['username']      = $superadmin['username'];
+                    header("Location: ../superadmin/dashboard.php"); 
+                    exit;
+                }
             }
 
-            $error = "Nomor Identitas atau Password salah!";
+            // ---------- 2. Peminjam (Mahasiswa) ----------
+            elseif ($peminjam && verifyPassword($password, $peminjam['password'])) {
+                if (!isUserActive($peminjam)) {
+                    $error = "Akun Anda telah dinonaktifkan. Silakan hubungi administrator GOWES.";
+                } else {
+                    session_regenerate_id(true); 
+                    $_SESSION['role']           = 'peminjam';
+                    $_SESSION['id_peminjam']    = $peminjam['id_peminjam'];
+                    $_SESSION['nama']           = $peminjam['nama']; 
+                    $_SESSION['no_identitas']   = $peminjam['no_identitas'];
+                    header("Location: ../mahasiswa/peminjaman.php"); 
+                    exit;
+                }
+            }
+
+            // ---------- 3. Petugas ----------
+            elseif ($petugas && verifyPassword($password, $petugas['password'])) {
+                if (!isUserActive($petugas)) {
+                    $error = "Akun Petugas Anda telah dinonaktifkan. Hubungi Super Admin.";
+                } else {
+                    session_regenerate_id(true);
+                    $_SESSION['role']        = 'petugas';
+                    $_SESSION['id_petugas']  = $petugas['id_petugas'];
+                    $_SESSION['nama']        = $petugas['username']; 
+                    $_SESSION['username']    = $petugas['username'];
+                    $_SESSION['id_shelter']  = $petugas['id_shelter'];
+                    header("Location: ../petugas/dashboard.php"); 
+                    exit;
+                }
+            }
+
+            // ---------- 4. Admin ----------
+            elseif ($admin && verifyPassword($password, $admin['password'])) {
+                if (!isUserActive($admin)) {
+                    $error = "Akun Admin Anda telah dinonaktifkan. Hubungi Super Admin.";
+                } else {
+                    session_regenerate_id(true);
+                    $_SESSION['role']      = 'admin';
+                    $_SESSION['id_admin']  = $admin['id_admin'];
+                    $_SESSION['nama']      = $admin['username']; 
+                    $_SESSION['username']  = $admin['username'];
+                    header("Location: ../admin/dashboard.php"); 
+                    exit;
+                }
+            }
+
+            // ---------- 5. Tidak ketemu / password salah ----------
+            else {
+                $error = "Nomor Identitas atau Password salah!";
+            }
 
         } catch (PDOException $e) {
             error_log($e->getMessage()); 

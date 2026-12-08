@@ -67,7 +67,7 @@ try {
         <span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M13 3h2.5A1.5 1.5 0 0 1 17 4.5V7M17 13v2.5a1.5 1.5 0 0 1-1.5 1.5H13M7 17H4.5A1.5 1.5 0 0 1 3 15.5V13M6.5 10h7" /></svg></span>Scan QR</a>
     </nav>
     
-    <a href="profil.php" class="user-pill-btn logged-in" title="Buka Profil" style="text-decoration: none; cursor: pointer;">
+    <a href="profil.php" class="user-pill-btn logged-in on" title="Buka Profil" style="text-decoration: none; cursor: pointer;">
         <span><?= htmlspecialchars($user['nama']) ?></span>
         <div class="avatar-sm"><?= $inisial ?></div>
     </a>
