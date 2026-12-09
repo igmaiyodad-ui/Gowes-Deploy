@@ -24,8 +24,6 @@ if (!$is_admin && $id_shelter_petugas === 0) {
 
 // ==========================================
 // KONFIRMASI KEMBALI (UNIT JADI TERSEDIA + AUTO-SANKSI)
-// Hanya bisa jika peminjam sudah mengajukan pengembalian
-// (status 'Menunggu Kembali')
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])) {
   if ($is_admin) {
@@ -35,8 +33,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
   $id_peminjaman = (int) $_POST['konfirmasi_kembali'];
 
   try {
+    // Tambahkan p.waktu_kembali pada query cek
     $cek = $pdo->prepare("SELECT s.id_shelter, s.id_sepeda, p.id_peminjam,
-                                 p.status_peminjaman, p.batas_kembali
+                                 p.status_peminjaman, p.batas_kembali, p.waktu_kembali
                           FROM peminjaman p
                           JOIN sepeda s ON p.id_sepeda = s.id_sepeda
                           WHERE p.id_peminjaman = :id");
@@ -51,9 +50,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
       notif_redirect('Peminjam belum mengajukan pengembalian.');
     }
 
-    // Waktu dihitung di PHP (WIB), konsisten dengan konfirmasi pinjam
-    $now     = time();
-    $is_late = ($now > strtotime($data['batas_kembali']));
+    $now = time();
+    
+    // Jika peminjam sudah menekan "Ajukan Kembali" (waktu_kembali terisi), gunakan waktu itu.
+    // Jika tidak, gunakan waktu saat petugas mengonfirmasi.
+    $waktu_konfirmasi = $data['waktu_kembali'] ? strtotime($data['waktu_kembali']) : $now;
+    $is_late = ($waktu_konfirmasi > strtotime($data['batas_kembali']));
 
     $pdo->beginTransaction();
 
@@ -65,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
                           WHERE id_peminjaman = :id
                             AND status_peminjaman = 'Menunggu Kembali'");
     $upd->execute([
-      'now' => date('Y-m-d H:i:s', $now),
+      'now' => date('Y-m-d H:i:s', $waktu_konfirmasi), // Gunakan waktu konfirmasi/ajukan
       'ket' => $is_late ? 'Terlambat' : 'Tepat Waktu',
       'id'  => $id_peminjaman,
     ]);
@@ -75,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
       notif_redirect('Peminjaman ini sudah diproses.');
     }
 
-    // 2. Unit otomatis kembali Tersedia (Perawatan tidak ditimpa)
+    // 2. Unit otomatis kembali Tersedia
     $pdo->prepare("UPDATE sepeda SET status_ketersediaan = 'Tersedia'
                    WHERE id_sepeda = :s AND status_ketersediaan = 'Dipinjam'")
       ->execute(['s' => $data['id_sepeda']]);
@@ -94,13 +96,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
         $hari_suspen = 36500;
       }
 
-      $id_admin = (int) $pdo->query("SELECT id_admin FROM admin ORDER BY id_admin LIMIT 1")->fetchColumn();
-
-      $pdo->prepare("INSERT INTO sanksi (id_peminjam, id_admin, jenis_tanggungan, tgl_mulai, tgl_selesai)
-                     VALUES (:p, :a, :j, :m, :s)")
+      $pdo->prepare("INSERT INTO sanksi (id_peminjam, jenis_tanggungan, tgl_mulai, tgl_selesai)
+                     VALUES (:p, :j, :m, :s)")
         ->execute([
           'p' => $data['id_peminjam'],
-          'a' => $id_admin,
           'j' => 'Keterlambatan',
           'm' => date('Y-m-d', $now),
           's' => date('Y-m-d', strtotime("+$hari_suspen days", $now)),
@@ -115,7 +114,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
   } catch (PDOException $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     error_log('Konfirmasi kembali gagal: ' . $e->getMessage());
-    notif_redirect('Gagal memproses pengembalian. Silakan coba lagi.');
+    // Kembalikan ke pesan aman
+    notif_redirect('Gagal memproses pengembalian. Silakan coba lagi.'); 
   }
 }
 
@@ -124,6 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
 // ==========================================
 $search      = isset($_GET['search']) ? trim($_GET['search']) : (isset($_GET['cari']) ? trim($_GET['cari']) : '');
 $filter_unit = isset($_GET['unit']) ? trim($_GET['unit']) : '';
+$status_url = (isset($_GET['status']) && $_GET['status'] === 'terlambat') ? 'terlambat' : '';
 
 function parseRentang($v) {
   return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $v) ? $v : '';
@@ -132,7 +133,7 @@ $dari   = parseRentang(isset($_GET['dari']) ? trim($_GET['dari']) : '');
 $sampai = parseRentang(isset($_GET['sampai']) ? trim($_GET['sampai']) : '');
 
 $where_clauses = [
-  "p.waktu_kembali IS NULL",
+  // HAPUS "p.waktu_kembali IS NULL" agar data yang sudah diajukan kembali tetap muncul
   "p.status_peminjaman IN ('Dipinjam', 'Menunggu Kembali')",
 ];
 $params = [];
@@ -159,9 +160,14 @@ if ($sampai !== '') {
   $where_clauses[] = "p.batas_kembali < :sampai";
   $params['sampai'] = $dt->format('Y-m-d H:i:s');
 }
-
+if ($status_url === 'terlambat') {
+  $where_clauses[] = "p.batas_kembali < :now_telat";
+  $params['now_telat'] = date('Y-m-d H:i:s');
+}
 $where_sql = implode(" AND ", $where_clauses);
-$sql = "SELECT p.id_peminjaman, p.waktu_mulai, p.batas_kembali, p.durasi_pinjam, p.status_peminjaman,
+
+// TAMBAHKAN p.waktu_kembali di SELECT
+$sql = "SELECT p.id_peminjaman, p.waktu_mulai, p.batas_kembali, p.durasi_pinjam, p.status_peminjaman, p.waktu_kembali,
                pm.no_identitas, pm.nama, pm.no_telp, pm.jurusan, s.kode_qr, sh.nama_shelter
         FROM peminjaman p
         JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
@@ -203,23 +209,17 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
 <body class="admin" data-peran="petugas">
   <div class="admin-shell">
 
-    <!-- ===== SIDEBAR PETUGAS / SATPAM ===== -->
     <aside class="sidebar">
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Buka atau tutup menu">
-
       <div class="sidebar-header">
         <div>
           <a class="logo" href="dashboard.php"><img src="../img/logo-white.png" alt="GOWES"></a>
           <div class="role">Petugas / Satpam</div>
         </div>
-
         <label class="hamburger" for="nav-toggle" aria-label="Buka menu">
-          <span></span>
-          <span></span>
-          <span></span>
+          <span></span><span></span><span></span>
         </label>
       </div>
-
       <nav class="menu" aria-label="Menu Petugas / Satpam">
         <a href="dashboard.php">Dashboard</a>
         <a href="unit.php">Unit Go-bike</a>
@@ -228,11 +228,9 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
         <a href="laporan.php">Laporan Kondisi</a>
         <a href="riwayat.php">Riwayat Peminjaman</a>
       </nav>
-
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
     </aside>
 
-    <!-- ===== KONTEN UTAMA ===== -->
     <main class="main">
       <header class="topbar-a">
         <div>
@@ -242,7 +240,6 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
         <span class="pill"><?= $is_admin ? 'Admin' : 'Petugas - Satpam' ?></span>
       </header>
 
-      <!-- ===== PANEL 1: VERIFIKASI BUKTI (SEARCH & FILTER) ===== -->
       <section class="panel panel-verifikasi">
         <div class="panel-head">
           <h2>Verifikasi Bukti</h2>
@@ -252,7 +249,6 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
               <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
-              <!-- CARI -->
               <label class="tool-search-rect">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="none"
                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
@@ -265,7 +261,6 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
-              <!-- FILTER -->
               <div class="fx-wrap" id="fxWrap">
                 <button type="button" class="btn-sm solid filter-btn rect" id="fxBtn" aria-expanded="false"
                   aria-controls="fxPanel">
@@ -340,12 +335,9 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
             </form>
           </div>
         </div>
-
-        <!-- Chip filter aktif -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
       </section>
 
-      <!-- ===== PANEL 2: PENGEMBALIAN AKTIF ===== -->
       <section class="panel">
         <div class="panel-head">
           <h2>Pengembalian Aktif</h2>
@@ -355,31 +347,11 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
           <table class="tbl tbl-clean" id="tblKembali">
             <thead>
               <tr>
-                <th class="sortable" data-col="0">
-                  <span class="th-sort-wrap">Nama
-                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
-                  </span>
-                </th>
-                <th class="sortable" data-col="1">
-                  <span class="th-sort-wrap">Unit
-                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
-                  </span>
-                </th>
-                <th class="sortable" data-col="2">
-                  <span class="th-sort-wrap">Waktu Peminjaman
-                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
-                  </span>
-                </th>
-                <th class="sortable" data-col="3">
-                  <span class="th-sort-wrap">Sisa Waktu
-                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
-                  </span>
-                </th>
-                <th class="sortable" data-col="4">
-                  <span class="th-sort-wrap">Status
-                    <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
-                  </span>
-                </th>
+                <th class="sortable" data-col="0"><span class="th-sort-wrap">Nama<svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg></span></th>
+                <th class="sortable" data-col="1"><span class="th-sort-wrap">Unit<svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg></span></th>
+                <th class="sortable" data-col="2"><span class="th-sort-wrap">Waktu Peminjaman<svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg></span></th>
+                <th class="sortable" data-col="3"><span class="th-sort-wrap">Sisa Waktu<svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg></span></th>
+                <th class="sortable" data-col="4"><span class="th-sort-wrap">Status<svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg></span></th>
                 <th>Aksi</th>
                 <th>Info</th>
               </tr>
@@ -394,7 +366,13 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
                   $rentang_jam      = date('H.i', $ts_mulai) . ' - ' . date('H.i', $ts_batas);
                   $menunggu_kembali = ($row['status_peminjaman'] === 'Menunggu Kembali');
 
-                  $diff = $ts_batas - $now_ts;
+                  // JIKA MENUNGGU KEMBALI DAN ADA WAKTU KEMBALI (peminjam sudah klik ajukan),
+                  // GUNAKAN WAKTU ITU SEBAGAI ACUAN AGAR WAKTU BERHENTI.
+                  // JIKA TIDAK, GUNAKAN WAKTU SEKARANG.
+                  $ts_acuan = ($menunggu_kembali && $row['waktu_kembali']) ? strtotime($row['waktu_kembali']) : $now_ts;
+
+                  $diff = $ts_batas - $ts_acuan;
+                  
                   if ($diff < 0) {
                     $late         = abs($diff);
                     $sisa_text    = sprintf('Lewat %d:%02d:%02d', floor($late / 3600), floor(($late % 3600) / 60), $late % 60);
@@ -432,12 +410,10 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
                     <td>
                       <?php if (!$is_admin): ?>
                         <div class="actions">
-                          <!-- Form Konfirmasi Kembali (aktif setelah KTM Diserahkan diklik) -->
                           <form method="POST" action="" style="margin: 0;" onsubmit="return confirm('ACC pengembalian sepeda ini?')">
                             <input type="hidden" name="konfirmasi_kembali" value="<?= (int) $row['id_peminjaman'] ?>">
                             <button type="submit" class="btn-action btn-konfirmasi" disabled>Konfirmasi Kembali</button>
                           </form>
-                          <!-- KTM Diserahkan: aktif hanya jika peminjam sudah mengajukan pengembalian -->
                           <button type="button" class="btn-action btn-konfirmasi" onclick="serahkanKTM(this)"
                             <?= $menunggu_kembali ? '' : 'disabled title="Menunggu peminjam mengajukan pengembalian"' ?>>KTM Diserahkan</button>
                         </div>
@@ -464,11 +440,10 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
           </table>
         </div>
       </section>
-
     </main>
   </div>
 
-  <!-- MODAL DETAIL PENGEMBALIAN -->
+  <!-- Modal & JS sama seperti sebelumnya -->
   <div class="dm-overlay" id="detailModal" aria-hidden="true">
     <div class="dm-card" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
       <div class="dm-head">
@@ -492,7 +467,6 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
     </div>
   </div>
 
-  <!-- MODAL LOGOUT -->
   <div class="modal-overlay" id="logoutModal">
     <div class="modal-content">
       <div class="modal-icon">
@@ -515,9 +489,6 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
   <script src="../assets/js/logout-modal.js"></script>
   <script src="../assets/js/loader.js"></script>
   <script>
-    // ==========================================
-    // LOGIKA KTM DISERAHKAN
-    // ==========================================
     function serahkanKTM(btn) {
       btn.classList.remove('btn-konfirmasi');
       btn.classList.add('btn-ktm', 'success');
@@ -545,9 +516,16 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
         const menunggu = tr.dataset.menunggu === '1';
         if (!batas) return;
 
-        const diff = batas - nowSec;
         const sisaCell = tr.querySelector('.col-sisa');
         const statusCell = tr.querySelector('.col-status');
+
+        // JIKA STATUS MENUNGGU KEMBALI, BEKUKAN WAKTU (JANGAN UPDATE SISA CELL)
+        if (menunggu) {
+          statusCell.innerHTML = '<span class="status-pill menunggu">Menunggu Kembali</span>';
+          return; // Berhenti di sini, waktu tidak akan berjalan
+        }
+
+        const diff = batas - nowSec;
 
         if (diff < 0) {
           const late = Math.abs(diff);
@@ -555,13 +533,9 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
           statusCell.innerHTML = '<span class="status-pill terlambat">Terlambat</span>';
         } else {
           sisaCell.textContent = `${pad(Math.floor(diff / 3600))}:${pad(Math.floor((diff % 3600) / 60))}:${pad(diff % 60)}`;
-          if (menunggu) {
-            statusCell.innerHTML = '<span class="status-pill menunggu">Menunggu Kembali</span>';
-          } else {
-            statusCell.innerHTML = diff <= 300
-              ? '<span class="status-pill mendekati">Mendekati batas</span>'
-              : '<span class="status-pill aktif">Aktif</span>';
-          }
+          statusCell.innerHTML = diff <= 300
+            ? '<span class="status-pill mendekati">Mendekati batas</span>'
+            : '<span class="status-pill aktif">Aktif</span>';
         }
       });
     }, 1000);
@@ -593,7 +567,6 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
 
     const formFilter = document.getElementById('filterForm');
 
-    // ---------- Modal detail ----------
     const detailModal = document.getElementById('detailModal');
     function bukaDetail(btn) {
       const d = JSON.parse(btn.dataset.detail);
@@ -838,10 +811,6 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
       else init();
     })();
 
-    // ---------- Auto-refresh tiap 15 detik ----------
-    // Ditahan saat popup/filter dipakai, ada input difokus, atau
-    // petugas sudah menekan "KTM Diserahkan" (supaya tombol tidak ter-reset).
-    // Saat peminjam mengajukan kembali, tombol petugas menyala otomatis setelah refresh.
     setInterval(function () {
       const sibuk = document.querySelector('.dm-overlay.show, .modal-overlay.active, .fx-panel:not([hidden]), .btn-ktm.success')
         || (document.activeElement && document.activeElement.tagName === 'INPUT');

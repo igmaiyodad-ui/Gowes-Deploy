@@ -12,43 +12,6 @@ if ($id_shelter_petugas === 0) {
     exit;
 }
 
-// Proses simpan perubahan dari Modal Ubah (Status & Shelter)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ubah_unit') {
-    $id_sepeda        = (int) ($_POST['id_sepeda'] ?? 0);
-    $status_baru      = trim($_POST['status_ketersediaan'] ?? '');
-    $id_shelter_baru  = (int) ($_POST['id_shelter'] ?? $id_shelter_petugas);
-
-    if ($id_sepeda > 0 && in_array($status_baru, ['Tersedia', 'Perawatan'], true)) {
-        try {
-            // Pastikan unit tidak sedang dipinjam aktif sebelum diubah
-            $cek = $pdo->prepare("SELECT COUNT(*) FROM peminjaman WHERE id_sepeda = :id AND waktu_kembali IS NULL");
-            $cek->execute([':id' => $id_sepeda]);
-
-            if ((int) $cek->fetchColumn() === 0) {
-                $upd = $pdo->prepare("
-                    UPDATE sepeda
-                    SET status_ketersediaan = :status,
-                        id_shelter = :shelter_baru
-                    WHERE id_sepeda = :id AND id_shelter = :shelter_asal
-                ");
-                $upd->execute([
-                    ':status'       => $status_baru,
-                    ':shelter_baru' => $id_shelter_baru > 0 ? $id_shelter_baru : $id_shelter_petugas,
-                    ':id'           => $id_sepeda,
-                    ':shelter_asal' => $id_shelter_petugas
-                ]);
-                header("Location: unit.php?msg=updated");
-                exit;
-            } else {
-                header("Location: unit.php?msg=locked");
-                exit;
-            }
-        } catch (PDOException $e) {
-            die("Error mengubah data unit: " . $e->getMessage());
-        }
-    }
-}
-
 // Logika kondisi (sama dengan admin & laporan.php)
 if (!function_exists('labelKondisi')) {
     function labelKondisi($ban, $rem, $rantai, $rangka): array
@@ -62,21 +25,27 @@ if (!function_exists('labelKondisi')) {
     }
 }
 
+// ==========================================
+// FILTER DARI DASHBOARD (?status= dan ?shelter=)
+// ==========================================
+$status_diizinkan = [
+    'Tersedia'       => 'Unit Tersedia',
+    'tidak-tersedia' => 'Unit Tidak Tersedia',
+    'Rusak'          => 'Unit Rusak',
+    'Perawatan'      => 'Unit Perawatan',
+];
+$status_req   = $_GET['status'] ?? '';
+$status_aktif = isset($status_diizinkan[$status_req]) ? $status_req : '';
+$shelter_req  = isset($_GET['shelter']) ? (int) $_GET['shelter'] : 0;
+
 try {
-    $st = $pdo->prepare("SELECT nama_shelter FROM shelter WHERE id_shelter = :id");
-    $st->execute([':id' => $id_shelter_petugas]);
-    $nama_shelter = $st->fetchColumn() ?: '';
-
-    // Ambil daftar seluruh shelter untuk dropdown pada modal Ubah
-    $all_shelters = $pdo->query("SELECT id_shelter, nama_shelter FROM shelter ORDER BY id_shelter ASC")->fetchAll();
-
     $sql = "SELECT s.id_sepeda, s.kode_qr, s.id_shelter, sh.nama_shelter,
                    CASE
                        WHEN EXISTS (SELECT 1 FROM peminjaman p
                                     WHERE p.id_sepeda = s.id_sepeda AND p.waktu_kembali IS NULL)
                            THEN 'Dipinjam'
-                       WHEN s.status_ketersediaan = 'Dipinjam' THEN 'Tersedia'
-                       ELSE s.status_ketersediaan
+                       WHEN s.status_ketersediaan::text = 'Dipinjam' THEN 'Tersedia'
+                       ELSE s.status_ketersediaan::text
                    END AS status_tampil,
                    lt.nilai_ban, lt.nilai_rem, lt.nilai_rantai, lt.nilai_rangka_bodi
             FROM sepeda s
@@ -89,14 +58,37 @@ try {
                 ORDER BY lk.tgl_lapor DESC, lk.id_laporankondisi DESC
                 LIMIT 1
             ) lt ON true
-            WHERE s.id_shelter = :shelter
-            ORDER BY s.id_sepeda ASC";
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([':shelter' => $id_shelter_petugas]);
-    $units = $stmt->fetchAll();
+            ORDER BY s.id_shelter ASC, s.id_sepeda ASC";
+    $units = $pdo->query($sql)->fetchAll();
 } catch (PDOException $e) {
     die("Error mengambil data unit: " . $e->getMessage());
 }
+
+// Nama shelter untuk banner (dari data yang sudah diambil)
+$nama_shelter_filter = '';
+if ($shelter_req > 0) {
+    foreach ($units as $u) {
+        if ((int) $u['id_shelter'] === $shelter_req) {
+            $nama_shelter_filter = $u['nama_shelter'];
+            break;
+        }
+    }
+    if ($nama_shelter_filter === '') $shelter_req = 0;
+}
+
+// Penyaringan di PHP, memakai status_tampil (sama dengan yang tampil di tabel)
+$units = array_values(array_filter($units, function ($u) use ($shelter_req, $status_aktif) {
+    if ($shelter_req > 0 && (int) $u['id_shelter'] !== $shelter_req) return false;
+    $st = $u['status_tampil'];
+    if ($status_aktif === 'tidak-tersedia') return $st !== 'Tersedia';
+    if ($status_aktif !== '') return $st === $status_aktif;
+    return true;
+}));
+
+$filter_teks = [];
+if ($status_aktif !== '')        $filter_teks[] = $status_diizinkan[$status_aktif];
+if ($nama_shelter_filter !== '') $filter_teks[] = $nama_shelter_filter;
+$ada_filter = count($filter_teks) > 0;
 ?>
 <!doctype html>
 <html lang="id">
@@ -115,7 +107,7 @@ try {
       --gowes-soft-hover: #D4D7F9;
     }
 
-    /* Toast Notifikasi */
+    /* Banner filter aktif */
     .toast-banner {
       display: flex;
       align-items: center;
@@ -126,21 +118,17 @@ try {
       font-size: 13.5px;
       font-weight: 600;
       margin-bottom: 16px;
-      animation: fadeSlide 0.25s ease;
     }
-    .toast-banner.ok {
-      background: #DCFCE7;
-      color: #15803D;
-      border: 1px solid #BBF7D0;
+    .toast-banner.info {
+      background: #E5E7FB;
+      color: #231F7B;
+      border: 1px solid #D4D7F9;
     }
-    .toast-banner.warn {
-      background: #FEF3C7;
-      color: #A16207;
-      border: 1px solid #FDE68A;
-    }
-    @keyframes fadeSlide {
-      from { opacity: 0; transform: translateY(-6px); }
-      to   { opacity: 1; transform: translateY(0); }
+    .toast-banner.info a {
+      color: inherit;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
     }
 
     /* Header Daftar Unit + Search + Filter */
@@ -189,12 +177,8 @@ try {
       outline: none;
       transition: box-shadow 0.15s ease;
     }
-    .search-unit input::placeholder {
-      color: #6B7280;
-    }
-    .search-unit input:focus {
-      box-shadow: 0 0 0 3px rgba(35, 31, 123, 0.14);
-    }
+    .search-unit input::placeholder { color: #6B7280; }
+    .search-unit input:focus { box-shadow: 0 0 0 3px rgba(35, 31, 123, 0.14); }
     .btn-clear-search {
       position: absolute;
       right: 10px;
@@ -207,12 +191,8 @@ try {
       display: none;
       padding: 2px;
     }
-    .btn-clear-search.show {
-      display: block;
-    }
-    .btn-clear-search:hover {
-      color: #374151;
-    }
+    .btn-clear-search.show { display: block; }
+    .btn-clear-search:hover { color: #374151; }
 
     .btn-filter-unit {
       height: 40px;
@@ -230,9 +210,7 @@ try {
       transition: background 0.15s ease;
       position: relative;
     }
-    .btn-filter-unit:hover {
-      background: var(--gowes-indigo-hover);
-    }
+    .btn-filter-unit:hover { background: var(--gowes-indigo-hover); }
     .filter-badge-count {
       display: none;
       align-items: center;
@@ -246,9 +224,7 @@ try {
       font-size: 11px;
       font-weight: 700;
     }
-    .filter-badge-count.show {
-      display: inline-flex;
-    }
+    .filter-badge-count.show { display: inline-flex; }
 
     /* Dropdown Filter */
     .filter-popover {
@@ -264,12 +240,8 @@ try {
       padding: 16px;
       z-index: 40;
     }
-    .filter-popover.show {
-      display: block;
-    }
-    .filter-item {
-      margin-bottom: 12px;
-    }
+    .filter-popover.show { display: block; }
+    .filter-item { margin-bottom: 12px; }
     .filter-item label {
       display: block;
       font-size: 12px;
@@ -288,9 +260,7 @@ try {
       background: #FFFFFF;
       outline: none;
     }
-    .filter-item select:focus {
-      border-color: var(--gowes-indigo);
-    }
+    .filter-item select:focus { border-color: var(--gowes-indigo); }
     .filter-footer {
       display: flex;
       justify-content: space-between;
@@ -309,9 +279,7 @@ try {
       font-weight: 600;
       cursor: pointer;
     }
-    .btn-filter-reset:hover {
-      background: #F3F4F6;
-    }
+    .btn-filter-reset:hover { background: #F3F4F6; }
     .btn-filter-close {
       padding: 6px 14px;
       border-radius: 7px;
@@ -324,13 +292,8 @@ try {
     }
 
     /* Tabel & Header Sortable */
-    .tbl-unit {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    .tbl-unit thead tr {
-      background: #F8FAFC;
-    }
+    .tbl-unit { width: 100%; border-collapse: collapse; }
+    .tbl-unit thead tr { background: #F8FAFC; }
     .tbl-unit thead th {
       text-align: left;
       font-size: 13px;
@@ -340,23 +303,13 @@ try {
       border-bottom: 1px solid #ECEEF2;
       white-space: nowrap;
     }
-    .tbl-unit thead th:last-child {
-      text-align: right;
-      padding-right: 24px;
-    }
     .tbl-unit thead th.sortable {
       cursor: pointer;
       user-select: none;
       transition: color 0.15s ease;
     }
-    .tbl-unit thead th.sortable:hover {
-      color: #111827;
-    }
-    .th-flex {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
+    .tbl-unit thead th.sortable:hover { color: #111827; }
+    .th-flex { display: inline-flex; align-items: center; gap: 6px; }
     .sort-bars {
       width: 14px;
       height: 14px;
@@ -365,16 +318,10 @@ try {
       transition: transform 0.2s ease, color 0.2s ease;
     }
     .tbl-unit thead th.asc,
-    .tbl-unit thead th.desc {
-      color: #111827;
-    }
+    .tbl-unit thead th.desc { color: #111827; }
     .tbl-unit thead th.asc .sort-bars,
-    .tbl-unit thead th.desc .sort-bars {
-      color: var(--gowes-indigo);
-    }
-    .tbl-unit thead th.desc .sort-bars {
-      transform: scaleY(-1);
-    }
+    .tbl-unit thead th.desc .sort-bars { color: var(--gowes-indigo); }
+    .tbl-unit thead th.desc .sort-bars { transform: scaleY(-1); }
     .tbl-unit tbody td {
       padding: 16px;
       border-bottom: 1px solid #F1F3F6;
@@ -382,22 +329,11 @@ try {
       color: #1F2937;
       vertical-align: middle;
     }
-    .tbl-unit tbody td:last-child {
-      text-align: right;
-      padding-right: 20px;
-    }
-    .tbl-unit tbody tr:hover {
-      background: #FAFBFD;
-    }
-    .tbl-unit tbody tr:last-child td {
-      border-bottom: none;
-    }
-    .unit-code {
-      font-weight: 600;
-      color: #111827;
-    }
+    .tbl-unit tbody tr:hover { background: #FAFBFD; }
+    .tbl-unit tbody tr:last-child td { border-bottom: none; }
+    .unit-code { font-weight: 600; color: #111827; }
 
-    /* Pill / Chip Status & Kondisi persis warna pada gambar */
+    /* Pill / Chip Status & Kondisi */
     .badge-pill {
       display: inline-flex;
       align-items: center;
@@ -410,90 +346,11 @@ try {
       white-space: nowrap;
     }
     .badge-tersedia,
-    .badge-baik {
-      background: #DCFCE7;
-      color: #16A34A;
-    }
-    .badge-dipinjam {
-      background: #E5E7FB;
-      color: var(--gowes-indigo);
-    }
+    .badge-baik { background: #DCFCE7; color: #16A34A; }
+    .badge-dipinjam { background: #E5E7FB; color: var(--gowes-indigo); }
     .badge-perawatan,
-    .badge-perlu {
-      background: #FEF3C7;
-      color: #B45309;
-    }
-    .badge-rusak {
-      background: #FEE2E2;
-      color: #DC2626;
-    }
-
-    /* Tombol Ubah ungu pastel rounded sesuai tema */
-    .btn-ubah-unit {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 7px 17px;
-      border-radius: 9px;
-      border: none;
-      background: var(--gowes-soft);
-      color: var(--gowes-indigo);
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s ease, transform 0.1s ease;
-    }
-    .btn-ubah-unit:hover:not(:disabled) {
-      background: var(--gowes-soft-hover);
-    }
-    .btn-ubah-unit:active:not(:disabled) {
-      transform: scale(0.98);
-    }
-    .btn-ubah-unit:disabled {
-      background: #F3F4F6;
-      color: #9CA3AF;
-      cursor: not-allowed;
-    }
-
-    /* Modal Ubah */
-    .ubah-field {
-      text-align: left;
-      margin: 14px 0;
-    }
-    .ubah-field label {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      color: #374151;
-      margin-bottom: 6px;
-    }
-    .ubah-field input,
-    .ubah-field select {
-      width: 100%;
-      height: 40px;
-      padding: 0 12px;
-      border: 1px solid #D1D5DB;
-      border-radius: 8px;
-      font-size: 14px;
-      color: #111827;
-      background: #FFFFFF;
-      outline: none;
-    }
-    .ubah-field select:focus {
-      border-color: var(--gowes-indigo);
-    }
-    .modal-actions .btn-confirm-indigo {
-      background: var(--gowes-indigo);
-      color: #FFFFFF;
-      border: none;
-      padding: 10px 18px;
-      border-radius: 8px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .modal-actions .btn-confirm-indigo:hover {
-      background: var(--gowes-indigo-hover);
-    }
+    .badge-perlu { background: #FEF3C7; color: #B45309; }
+    .badge-rusak { background: #FEE2E2; color: #DC2626; }
 
     @media (max-width: 768px) {
       .main { padding: 16px !important; }
@@ -505,7 +362,7 @@ try {
       .search-unit { flex: 1; }
       .search-unit input { width: 100%; }
       .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-      .tbl-unit { min-width: 640px; }
+      .tbl-unit { min-width: 560px; }
     }
   </style>
 </head>
@@ -533,20 +390,18 @@ try {
 
     <main class="main">
       <header class="topbar-a">
-        <div><h1>Unit Go-bike</h1><p>Pantau ketersediaan dan kondisi unit di shelter Anda</p></div>
-        <span class="pill">Petugas - <?= htmlspecialchars($nama_shelter) ?></span>
+        <div><h1>Unit Go-bike</h1><p>Kelola data unit dan status ketersediaan</p></div>
+        <span class="pill">Petugas - Satpam</span>
       </header>
 
       <section class="panel">
-        <?php if (isset($_GET['msg']) && $_GET['msg'] === 'updated'): ?>
-          <div class="toast-banner ok" id="toastBanner">
-            <span>Data unit Go-bike berhasil diperbarui.</span>
-            <button type="button" onclick="this.parentElement.remove()" style="background:none;border:none;font-size:16px;cursor:pointer;color:inherit;">&times;</button>
-          </div>
-        <?php elseif (isset($_GET['msg']) && $_GET['msg'] === 'locked'): ?>
-          <div class="toast-banner warn" id="toastBanner">
-            <span>Unit tidak dapat diubah karena sedang dalam status dipinjam.</span>
-            <button type="button" onclick="this.parentElement.remove()" style="background:none;border:none;font-size:16px;cursor:pointer;color:inherit;">&times;</button>
+        <?php if ($ada_filter): ?>
+          <div class="toast-banner info">
+            <span>
+              Menampilkan: <b><?= htmlspecialchars(implode(' · ', $filter_teks)) ?></b>
+              (<span id="bannerCount"><?= count($units) ?></span> unit)
+            </span>
+            <a href="unit.php">Tampilkan semua unit</a>
           </div>
         <?php endif; ?>
 
@@ -580,6 +435,7 @@ try {
                   <option value="Tersedia">Tersedia</option>
                   <option value="Dipinjam">Dipinjam</option>
                   <option value="Perawatan">Perawatan</option>
+                  <option value="Rusak">Rusak</option>
                 </select>
               </div>
               <div class="filter-item">
@@ -623,7 +479,6 @@ try {
                     <svg class="sort-bars" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12V5H2V3.5zm0 3.75h9v1.5H2v-1.5zM2 11h6v1.5H2V11z"/></svg>
                   </span>
                 </th>
-                <th>Aksi</th>
               </tr>
             </thead>
             <tbody id="tbodyUnit">
@@ -631,9 +486,15 @@ try {
                 <?php foreach ($units as $row): ?>
                   <?php
                     $status_now = $row['status_tampil'];
-                    $status_badge = ($status_now === 'Dipinjam')
-                        ? 'badge-dipinjam'
-                        : (($status_now === 'Perawatan') ? 'badge-perawatan' : 'badge-tersedia');
+                    if ($status_now === 'Dipinjam') {
+                        $status_badge = 'badge-dipinjam';
+                    } elseif ($status_now === 'Perawatan') {
+                        $status_badge = 'badge-perawatan';
+                    } elseif ($status_now === 'Rusak') {
+                        $status_badge = 'badge-rusak';
+                    } else {
+                        $status_badge = 'badge-tersedia';
+                    }
 
                     if ($row['nilai_ban'] !== null) {
                         [$kondisi_text, $kondisi_class] = labelKondisi(
@@ -648,69 +509,24 @@ try {
                         ? 'badge-baik'
                         : (($kondisi_text === 'Perlu perawatan') ? 'badge-perlu' : 'badge-rusak');
                   ?>
-                  <tr data-status="<?= htmlspecialchars($status_now) ?>" data-kondisi="<?= htmlspecialchars($kondisi_text) ?>">
+                  <tr data-status="<?= htmlspecialchars($status_now) ?>"
+                      data-kondisi="<?= htmlspecialchars($kondisi_text) ?>">
                     <td class="unit-code"><?= htmlspecialchars($row['kode_qr']) ?></td>
                     <td><?= htmlspecialchars($row['nama_shelter']) ?></td>
                     <td><span class="badge-pill <?= $status_badge ?>"><?= htmlspecialchars($status_now) ?></span></td>
                     <td><span class="badge-pill <?= $kondisi_badge ?>"><?= htmlspecialchars($kondisi_text) ?></span></td>
-                    <td>
-                      <button type="button"
-                              class="btn-ubah-unit"
-                              onclick="openUbahModal(
-                                <?= (int)$row['id_sepeda'] ?>,
-                                '<?= htmlspecialchars($row['kode_qr'], ENT_QUOTES) ?>',
-                                '<?= htmlspecialchars($status_now, ENT_QUOTES) ?>',
-                                <?= (int)$row['id_shelter'] ?>
-                              )"
-                              <?= $status_now === 'Dipinjam' ? 'disabled title="Unit sedang dipinjam"' : '' ?>>
-                        Ubah
-                      </button>
-                    </td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
-                <tr><td colspan="5" style="text-align:center; padding: 24px; color: var(--muted);">Belum ada unit di shelter ini.</td></tr>
+                <tr><td colspan="4" style="text-align:center; padding: 24px; color: var(--muted);">
+                  <?= $ada_filter ? 'Tidak ada unit yang sesuai dengan filter ini.' : 'Belum ada unit.' ?>
+                </td></tr>
               <?php endif; ?>
             </tbody>
           </table>
         </div>
       </section>
     </main>
-  </div>
-
-  <!-- Modal Ubah Unit -->
-  <div class="modal-overlay" id="ubahUnitModal">
-    <div class="modal-content">
-      <h2>Ubah Unit Go-bike</h2>
-      <p>Perbarui status ketersediaan atau lokasi shelter unit.</p>
-      <form method="POST" action="unit.php">
-        <input type="hidden" name="action" value="ubah_unit">
-        <input type="hidden" name="id_sepeda" id="modalIdSepeda">
-        <div class="ubah-field">
-          <label for="modalKodeQr">ID Go-bike</label>
-          <input type="text" id="modalKodeQr" readonly style="background:#F9FAFB; color:#6B7280; font-weight:600;">
-        </div>
-        <div class="ubah-field">
-          <label for="modalShelter">Shelter</label>
-          <select name="id_shelter" id="modalShelter" required>
-            <?php foreach ($all_shelters as $sh): ?>
-              <option value="<?= (int)$sh['id_shelter'] ?>"><?= htmlspecialchars($sh['nama_shelter']) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="ubah-field">
-          <label for="modalStatus">Status</label>
-          <select name="status_ketersediaan" id="modalStatus" required>
-            <option value="Tersedia">Tersedia</option>
-            <option value="Perawatan">Perawatan</option>
-          </select>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-cancel" onclick="closeUbahModal()">Batal</button>
-          <button type="submit" class="btn-confirm-indigo">Simpan Perubahan</button>
-        </div>
-      </form>
-    </div>
   </div>
 
   <!-- Modal Logout -->
@@ -726,11 +542,6 @@ try {
   <script src="../assets/js/logout-modal.js"></script>
   <script src="../assets/js/loader.js"></script>
   <script>
-    // Hilangkan parameter ?msg= dari URL setelah toast tampil
-    if (window.history.replaceState && window.location.search.includes('msg=')) {
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-
     // Popover Filter
     const btnFilterUnit = document.getElementById('btnFilterUnit');
     const filterPopover = document.getElementById('filterPopover');
@@ -749,7 +560,7 @@ try {
       }
     });
 
-    // Pencarian & Filter Real-time
+    // Pencarian & Filter Real-time (di atas data yang sudah difilter dari dashboard)
     const searchUnit = document.getElementById('searchUnit');
     const btnClearSearch = document.getElementById('btnClearSearch');
     const filterStatus = document.getElementById('filterStatus');
@@ -794,12 +605,15 @@ try {
         }
       });
 
+      const bc = document.getElementById('bannerCount');
+      if (bc) bc.textContent = shown;
+
       let emptyMsg = document.getElementById('emptyFilterRow');
       if (rows.length > 0 && shown === 0) {
         if (!emptyMsg) {
           emptyMsg = document.createElement('tr');
           emptyMsg.id = 'emptyFilterRow';
-          emptyMsg.innerHTML = '<td colspan="5" style="text-align:center; padding:24px; color:var(--muted);">Tidak ada unit yang sesuai dengan pencarian atau filter.</td>';
+          emptyMsg.innerHTML = '<td colspan="4" style="text-align:center; padding:24px; color:var(--muted);">Tidak ada unit yang sesuai dengan pencarian atau filter.</td>';
           tbodyUnit.appendChild(emptyMsg);
         }
       } else if (emptyMsg) {
@@ -841,24 +655,6 @@ try {
         rows.forEach(r => tbodyUnit.appendChild(r));
         filterRows();
       });
-    });
-
-    // Modal Ubah Unit
-    const ubahUnitModal = document.getElementById('ubahUnitModal');
-    function openUbahModal(id, kode, status, idShelter) {
-      document.getElementById('modalIdSepeda').value = id;
-      document.getElementById('modalKodeQr').value = kode;
-      document.getElementById('modalShelter').value = idShelter;
-      document.getElementById('modalStatus').value = (status === 'Perawatan') ? 'Perawatan' : 'Tersedia';
-      ubahUnitModal.classList.add('active');
-      ubahUnitModal.style.display = 'flex';
-    }
-    function closeUbahModal() {
-      ubahUnitModal.classList.remove('active');
-      ubahUnitModal.style.display = '';
-    }
-    ubahUnitModal.addEventListener('click', (e) => {
-      if (e.target === ubahUnitModal) closeUbahModal();
     });
   </script>
 </body>

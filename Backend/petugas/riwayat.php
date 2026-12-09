@@ -24,7 +24,7 @@ $nama_shelter_petugas = $st->fetchColumn() ?: '';
 // 4. Logika Filter Pencarian, Status & Rentang Waktu
 $search = isset($_GET['search']) ? trim($_GET['search']) : (isset($_GET['cari']) ? trim($_GET['cari']) : '');
 $status_filter = isset($_GET['status']) ? trim($_GET['status']) : '';
-if (!in_array($status_filter, ['tepat', 'terlambat'], true)) {
+if (!in_array($status_filter, ['tepat', 'terlambat', 'suspen'], true)) {
   $status_filter = '';
 }
 
@@ -46,6 +46,8 @@ if ($status_filter === 'tepat') {
   $where_clauses[] = "p.waktu_kembali IS NOT NULL AND p.status_keterlambatan = 'Tepat Waktu'";
 } elseif ($status_filter === 'terlambat') {
   $where_clauses[] = "((p.waktu_kembali IS NOT NULL AND p.status_keterlambatan = 'Terlambat') OR (p.waktu_kembali IS NULL AND p.status_peminjaman != 'Menunggu' AND p.batas_kembali < NOW()))";
+}elseif ($status_filter === 'suspen') {
+  $where_clauses[] = "EXISTS (SELECT 1 FROM sanksi sx WHERE sx.id_peminjam = p.id_peminjam AND sx.tgl_selesai >= CURRENT_DATE)";
 }
 if ($dari !== '') {
   $where_clauses[] = "p.waktu_mulai >= :dari";
