@@ -4,6 +4,15 @@
    Ubah isi footer (nomor CP, jam, shelter) di sini. */
 (function () {
   var CP = '0877-2327-8078';          /* <- isi nomor CP Pihak GOWES */
+  
+  // --- TAMBAHAN: Logika untuk membuat link WhatsApp otomatis ---
+  var waNumber = CP.replace(/-/g, ''); // Hapus tanda hubung
+  if (waNumber.startsWith('0')) {
+      waNumber = '62' + waNumber.substring(1); // Ubah awalan 0 menjadi 62
+  }
+  var waLink = 'https://wa.me/' + waNumber;
+  // -------------------------------------------------------------
+
   var html =
   '<footer class="site-footer" id="siteFooter">' +
     '<div class="ft-top"><a class="ft-logo" href="#"><img src="__IMG__logo-white.png" alt="GOWES"></a>' +
@@ -17,8 +26,13 @@
         '<div class="ft-hours"><span>Sabtu – Minggu</span><span>Tutup</span></div>' +
         '<div class="ft-hours"><span>Durasi pinjam</span><span>1 / 2 / 3 jam</span></div></div>' +
       '<div><h4>Contact Person</h4>' +
-        '<div class="ft-cp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>' +
-        '<div><small>Pihak GOWES</small><strong>' + CP + '</strong></div></div></div>' +
+        
+        // --- TAMBAHAN: Mengubah div menjadi a (link) dan menambahkan atribut style ---
+        '<a href="' + waLink + '" target="_blank" class="ft-cp" style="text-decoration: none; color: inherit; display: flex; align-items: center; gap: 12px;">' +
+        // -----------------------------------------------------------------------------
+        
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>' +
+        '<div><small>Pihak GOWES</small><strong>' + CP + '</strong></div></a></div>' + // <-- Penutup diubah menjadi </a>
     '</div>' +
     '<div class="ft-bar"><span>© 2026 GOWES – Go With Easy System</span><span>Politeknik Negeri Malang</span></div>' +
   '</footer>';
