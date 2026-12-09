@@ -135,7 +135,7 @@ try {
         <div class="dash-left">
           <section class="hero">
             <h2>Go-bike Kampus POLINEMA</h2>
-            <p>Sepeda listrik untuk mobilitas mahasiswa di area kampus. Pinjam mandiri lewat QR Code, tanpa titip KTM.</p>
+            <p>Sepeda untuk mobilitas mahasiswa di area kampus. Tinggal scan QR Code dan titipkan KTM/kartu identitas fisikmu di pos petugas!</p>
             <a class="btn btn-white" href="<?= $href_scan ?>" <?= $disabled_style ?>>
               <span class="m">Scan QR sekarang</span>
               <span class="d">Scan QR Sekarang!</span>
