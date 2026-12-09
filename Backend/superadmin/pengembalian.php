@@ -1,5 +1,6 @@
 <?php
 session_start();
+date_default_timezone_set('Asia/Jakarta');
 
 // ==========================================
 // 1. PROTEKSI HALAMAN (SUPERADMIN)
@@ -19,65 +20,56 @@ require_once '../config/koneksi.php';
 // ==========================================
 $search = isset($_GET['search']) ? trim($_GET['search']) : (isset($_GET['cari']) ? trim($_GET['cari']) : '');
 $filter_status = isset($_GET['status']) ? trim($_GET['status']) : '';
-if (!in_array($filter_status, ['tepat', 'terlambat'], true)) {
+if (!in_array($filter_status, ['aktif', 'mendekati', 'terlambat'], true)) {
   $filter_status = '';
 }
 
 function parseRentang($v) {
   return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $v) ? $v : '';
 }
-$dari = parseRentang(isset($_GET['dari']) ? trim($_GET['dari']) : '');
+$dari   = parseRentang(isset($_GET['dari'])   ? trim($_GET['dari'])   : '');
 $sampai = parseRentang(isset($_GET['sampai']) ? trim($_GET['sampai']) : '');
-$label_rentang = '';
-if ($dari !== '' || $sampai !== '') {
-  $label_rentang = ($dari !== '' ? date('d/m/Y H:i', strtotime(str_replace('T', ' ', $dari))) : '...')
-    . ' s/d ' . ($sampai !== '' ? date('d/m/Y H:i', strtotime(str_replace('T', ' ', $sampai))) : '...');
-}
-
-$label_status = [
-  '' => 'Semua status',
-  'tepat' => 'Tepat Waktu',
-  'terlambat' => 'Terlambat',
-];
 
 // ==========================================
-// 4. QUERY DATA PENGEMBALIAN (MENUNGGU ACC PETUGAS)
+// 4. QUERY DATA PENGEMBALIAN (SUDAH ACC PINJAM OLEH PETUGAS)
 // ==========================================
 $where_clauses = [
-  "p.waktu_kembali IS NOT NULL",
-  "LOWER(p.status_peminjaman) <> 'selesai'"
+  "LOWER(p.status_peminjaman) IN ('aktif', 'dipinjam', 'berjalan', 'menunggu pengembalian', 'proses kembali')"
 ];
 $params = [];
 
-// Filter tanggal opsional (tanpa filter = tampilkan semua yang menunggu ACC)
 if ($dari !== '') {
-  $where_clauses[] = "p.waktu_kembali >= :dari";
+  $where_clauses[] = "COALESCE(p.waktu_kembali, p.waktu_mulai) >= :dari";
   $params[':dari'] = str_replace('T', ' ', $dari) . ':00';
 }
 if ($sampai !== '') {
   $dt = new DateTime(str_replace('T', ' ', $sampai));
   $dt->modify('+1 minute');
-  $where_clauses[] = "p.waktu_kembali < :sampai";
+  $where_clauses[] = "COALESCE(p.waktu_kembali, p.waktu_mulai) < :sampai";
   $params[':sampai'] = $dt->format('Y-m-d H:i:s');
 }
 
-if (!empty($search)) {
+if ($search !== '') {
   $where_clauses[] = "(pm.no_identitas ILIKE :search OR pm.nama ILIKE :search OR s.kode_qr ILIKE :search)";
   $params[':search'] = "%$search%";
 }
 
-$sql = "SELECT p.*, pm.no_identitas, pm.nama, pm.no_telp, pm.jurusan,
-               s.kode_qr, sh.nama_shelter
-        FROM peminjaman p
-        JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
-        JOIN sepeda s ON p.id_sepeda = s.id_sepeda
-        JOIN shelter sh ON s.id_shelter = sh.id_shelter
-        WHERE " . implode(" AND ", $where_clauses) . "
-        ORDER BY p.waktu_kembali DESC";
+try {
+  $sql = "SELECT p.*, pm.no_identitas, pm.nama, pm.no_telp, pm.jurusan,
+                 s.kode_qr, sh.nama_shelter
+          FROM peminjaman p
+          JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
+          JOIN sepeda s ON p.id_sepeda = s.id_sepeda
+          JOIN shelter sh ON s.id_shelter = sh.id_shelter
+          WHERE " . implode(" AND ", $where_clauses) . "
+          ORDER BY COALESCE(p.waktu_kembali, p.waktu_mulai) DESC";
 
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$pengembalian = $stmt->fetchAll();
+  $stmt = $pdo->prepare($sql);
+  $stmt->execute($params);
+  $pengembalian = $stmt->fetchAll();
+} catch (PDOException $e) {
+  die("Error mengambil data pengembalian: " . $e->getMessage());
+}
 
 // ==========================================
 // 5. HELPER FORMAT & STATUS
@@ -95,22 +87,44 @@ function formatTanggalWaktuIndo($dateString) {
   return $date->format('d/m/Y H.i');
 }
 
-function hitungDurasi($mulai, $kembali) {
-  if (!$mulai || !$kembali) return '-';
-  $d = (new DateTime($mulai))->diff(new DateTime($kembali));
-  $jam = ($d->days * 24) + $d->h;
-  if ($jam > 0 && $d->i > 0) return $jam . ' Jam ' . $d->i . ' menit';
-  if ($jam > 0) return $jam . ' Jam';
-  return $d->i . ' menit';
+function formatDurasiTabel($row) {
+  if (empty($row['waktu_mulai'])) return '-';
+  $ts_mulai = strtotime($row['waktu_mulai']);
+  $ts_akhir = !empty($row['waktu_kembali']) ? strtotime($row['waktu_kembali']) : time();
+  $ts_batas = !empty($row['batas_kembali']) ? strtotime($row['batas_kembali']) : null;
+
+  if ($ts_batas && $ts_akhir > $ts_batas) {
+    $diff  = $ts_akhir - $ts_batas;
+    $jam   = floor($diff / 3600);
+    $menit = floor(($diff % 3600) / 60);
+    $detik = $diff % 60;
+    return sprintf('Lewat %d:%02d:%02d', $jam, $menit, $detik);
+  }
+
+  $diff  = max(0, $ts_akhir - $ts_mulai);
+  $jam   = floor($diff / 3600);
+  $menit = floor(($diff % 3600) / 60);
+  $detik = $diff % 60;
+  return sprintf('%02d:%02d:%02d', $jam, $menit, $detik);
 }
 
 function cekStatusKembali($row) {
-  if (empty($row['batas_kembali'])) return 'tepat';
-  return strtotime($row['waktu_kembali']) > strtotime($row['batas_kembali']) ? 'terlambat' : 'tepat';
+  if (empty($row['batas_kembali'])) return 'aktif';
+  $ts_akhir = !empty($row['waktu_kembali']) ? strtotime($row['waktu_kembali']) : time();
+  $ts_batas = strtotime($row['batas_kembali']);
+
+  if ($ts_akhir > $ts_batas) {
+    return 'terlambat';
+  }
+  if (($ts_batas - $ts_akhir) <= 900) {
+    return 'mendekati';
+  }
+  return 'aktif';
 }
 
 $status_map = [
-  'tepat' => ['chip-ok', 'Tepat Waktu'],
+  'aktif'     => ['chip-ok', 'Aktif'],
+  'mendekati' => ['chip-warn', 'Mendekati batas'],
   'terlambat' => ['chip-bad', 'Terlambat'],
 ];
 
@@ -128,6 +142,7 @@ if ($filter_status !== '') {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pengembalian · GOWES</title>
   <link rel="icon" href="../img/logo.png">
+
   <link rel="stylesheet" href="../assets/css/fonts.css">
   <link rel="stylesheet" href="../assets/css/tokens.css">
   <link rel="stylesheet" href="../assets/css/base.css">
@@ -135,25 +150,55 @@ if ($filter_status !== '') {
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
-  
-  <!-- TAMBAHAN CSS UNTUK IKON HEADER TABEL -->
+
   <style>
-    .tbl th .th-sort {
+    /* ---------- Header tabel yang bisa diurutkan ---------- */
+    .tbl th.sortable { padding: 0; }
+    .tbl th.sortable .sort-btn {
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      width: 100%;
+      padding: 12px 14px;
+      border: none;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
     }
-    .tbl th .th-sort svg {
-      width: 14px;
-      height: 14px;
-      color: #9ca3af; /* Warna abu-abu keunguan sesuai gambar */
-      stroke-width: 2.5;
+    .tbl th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
+    .tbl th.sortable .sort-ico {
+      width: 14px; height: 14px; flex: 0 0 auto;
+      opacity: .55;
+      transition: transform .2s ease, opacity .2s ease;
+    }
+    .tbl th.sortable[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
+    .tbl th.sortable[aria-sort="ascending"] .sort-btn,
+    .tbl th.sortable[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
+    .tbl th.sortable[aria-sort="ascending"] .sort-ico,
+    .tbl th.sortable[aria-sort="descending"] .sort-ico { opacity: 1; }
+
+    /* ---------- Empty state mobile ---------- */
+    @media (max-width: 768px) {
+      .row-kosong td {
+        position: sticky !important;
+        left: 0 !important;
+        width: calc(100vw - 64px) !important;
+        max-width: 100% !important;
+        display: block !important;
+        text-align: center !important;
+        padding: 40px 20px !important;
+        white-space: normal !important;
+        border-bottom: none !important;
+        box-sizing: border-box !important;
+      }
     }
   </style>
 </head>
 
 <body class="admin" data-peran="superadmin">
-
   <div class="admin-shell">
 
     <!-- ===== SIDEBAR SUPER ADMIN ===== -->
@@ -192,20 +237,22 @@ if ($filter_status !== '') {
       <header class="topbar-a">
         <div>
           <h1 class="page-title">Pengembalian</h1>
-          <p class="page-sub">Verifikasi bukti digital peminjaman</p>
+          <p class="page-sub">Verifikasi bukti digital pengembalian</p>
         </div>
         <span class="pill">Super Admin</span>
       </header>
 
       <section class="panel">
         <div class="panel-head">
-          <h2>Pengembalian</h2>
+          <h2>Verifikasi Bukti</h2>
           <div class="tools">
+            <!-- Filter form (display:contents supaya anak-anaknya ikut flex .tools) -->
             <form method="GET" action="" id="filterForm" style="display: contents;">
               <input type="hidden" name="status" id="statusInput" value="<?= htmlspecialchars($filter_status) ?>">
-              <input type="hidden" name="dari" id="dariInput" value="<?= htmlspecialchars($dari) ?>">
+              <input type="hidden" name="dari"   id="dariInput"   value="<?= htmlspecialchars($dari) ?>">
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
+              <!-- CARI (tekan Enter untuk mencari) -->
               <label class="tool-search">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"
                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
@@ -218,6 +265,7 @@ if ($filter_status !== '') {
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
+              <!-- FILTER -->
               <div class="fx-wrap" id="fxWrap">
                 <button type="button" class="btn-sm solid filter-btn" id="fxBtn" aria-expanded="false"
                   aria-controls="fxPanel">
@@ -272,7 +320,8 @@ if ($filter_status !== '') {
                       <h3>Status pengembalian</h3>
                       <div class="fx-chips" id="fxStatus">
                         <button type="button" class="fx-chip" data-status="">Semua</button>
-                        <button type="button" class="fx-chip" data-status="tepat">Tepat Waktu</button>
+                        <button type="button" class="fx-chip" data-status="aktif">Aktif</button>
+                        <button type="button" class="fx-chip" data-status="mendekati">Mendekati batas</button>
                         <button type="button" class="fx-chip" data-status="terlambat">Terlambat</button>
                       </div>
                     </section>
@@ -289,18 +338,28 @@ if ($filter_status !== '') {
           </div>
         </div>
 
+        <!-- Chip filter aktif -->
         <div class="fx-aktif" id="fxAktif" hidden></div>
 
         <div class="table-wrap">
-          <table class="tbl">
+          <table class="tbl" id="tblPengembalian">
             <thead>
               <tr>
-                <!-- PENAMBAHAN IKON SORT PADA HEADER -->
-                <th><span class="th-sort">Nama <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
-                <th><span class="th-sort">Unit <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
-                <th><span class="th-sort">Tanggal Peminjaman <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
-                <th><span class="th-sort">Waktu Pengembalian <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
-                <th><span class="th-sort">Durasi Pinjam <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
+                <th class="sortable" data-type="text" aria-sort="none">
+                  <button type="button" class="sort-btn">Nama<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
+                <th class="sortable" data-type="text" aria-sort="none">
+                  <button type="button" class="sort-btn">Unit<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
+                <th class="sortable" data-type="num" aria-sort="none">
+                  <button type="button" class="sort-btn">Tanggal Peminjaman<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
+                <th class="sortable" data-type="num" aria-sort="none">
+                  <button type="button" class="sort-btn">Waktu Pengembalian<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
+                <th class="sortable" data-type="num" aria-sort="none">
+                  <button type="button" class="sort-btn">Durasi Pinjam<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+                </th>
                 <th>Status</th>
                 <th>Info</th>
               </tr>
@@ -309,32 +368,37 @@ if ($filter_status !== '') {
               <?php if (count($pengembalian) > 0): ?>
                 <?php foreach ($pengembalian as $row): ?>
                   <?php
-                  $st = cekStatusKembali($row);
-                  [$chip_class, $chip_text] = $status_map[$st];
+                    $st = cekStatusKembali($row);
+                    [$chip_class, $chip_text] = $status_map[$st];
 
-                  $jam_kembali = date('H.i', strtotime($row['waktu_kembali']));
-                  $tgl_pinjam = tglIndoPanjang($row['waktu_mulai']);
-                  $durasi = hitungDurasi($row['waktu_mulai'], $row['waktu_kembali']);
+                    $jam_kembali = !empty($row['waktu_kembali']) ? date('H.i', strtotime($row['waktu_kembali'])) : '-';
+                    $tgl_pinjam  = tglIndoPanjang($row['waktu_mulai']);
+                    $durasi      = formatDurasiTabel($row);
 
-                  $detail = [
-                    'nim' => $row['no_identitas'],
-                    'nama' => $row['nama'],
-                    'telp' => $row['no_telp'] ?: '-',
-                    'jurusan' => $row['jurusan'] ?: '-',
-                    'unit' => $row['kode_qr'],
-                    'shelter' => $row['nama_shelter'] ?: '-',
-                    'kembali' => formatTanggalWaktuIndo($row['waktu_kembali']),
-                    'batas' => formatTanggalWaktuIndo($row['batas_kembali']),
-                    'durasi' => $durasi,
-                    'status' => $chip_text,
-                  ];
+                    $ts_mulai     = $row['waktu_mulai'] ? strtotime($row['waktu_mulai']) : 0;
+                    $ts_kembali   = !empty($row['waktu_kembali']) ? strtotime($row['waktu_kembali']) : 0;
+                    $ts_akhir     = $ts_kembali ?: time();
+                    $durasi_detik = max(0, $ts_akhir - $ts_mulai);
+
+                    $detail = [
+                      'nim'     => $row['no_identitas'],
+                      'nama'    => $row['nama'],
+                      'telp'    => $row['no_telp'] ?: '-',
+                      'jurusan' => $row['jurusan'] ?: '-',
+                      'unit'    => $row['kode_qr'],
+                      'shelter' => $row['nama_shelter'] ?: '-',
+                      'kembali' => !empty($row['waktu_kembali']) ? formatTanggalWaktuIndo($row['waktu_kembali']) : 'Belum dikembalikan',
+                      'batas'   => formatTanggalWaktuIndo($row['batas_kembali']),
+                      'durasi'  => $durasi,
+                      'status'  => $chip_text,
+                    ];
                   ?>
                   <tr>
                     <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
                     <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td data-label="Tanggal Peminjaman" class="col-waktu"><?= $tgl_pinjam ?></td>
-                    <td data-label="Waktu Pengembalian" class="col-waktu"><?= $jam_kembali ?></td>
-                    <td data-label="Durasi Pinjam"><?= $durasi ?></td>
+                    <td data-label="Tanggal Peminjaman" class="col-waktu" data-v="<?= (int) $ts_mulai ?>"><?= $tgl_pinjam ?></td>
+                    <td data-label="Waktu Pengembalian" class="col-waktu" data-v="<?= (int) $ts_kembali ?>"><?= $jam_kembali ?></td>
+                    <td data-label="Durasi Pinjam" data-v="<?= (int) $durasi_detik ?>"><?= $durasi ?></td>
                     <td data-label="Status"><span class="chip <?= $chip_class ?>"><?= $chip_text ?></span></td>
                     <td data-label="" class="col-info">
                       <button type="button" class="btn-detail" data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="bukaDetail(this)">Detail</button>
@@ -342,8 +406,8 @@ if ($filter_status !== '') {
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
-                <tr>
-                  <td colspan="7" data-label="" class="empty-state">Tidak ada pengembalian yang menunggu verifikasi petugas.</td>
+                <tr class="row-kosong">
+                  <td colspan="7" style="text-align:center; color: var(--muted); padding: 30px;">Tidak ada pengembalian yang menunggu verifikasi petugas.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -353,7 +417,7 @@ if ($filter_status !== '') {
     </main>
   </div>
 
-  <!-- Modal Detail Pengembalian -->
+  <!-- MODAL DETAIL PENGEMBALIAN -->
   <div class="dm-overlay" id="detailModal" aria-hidden="true">
     <div class="dm-card" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
       <div class="dm-head">
@@ -377,7 +441,7 @@ if ($filter_status !== '') {
     </div>
   </div>
 
-  <!-- Modal Logout -->
+  <!-- MODAL POP-UP LOGOUT -->
   <div class="modal-overlay" id="logoutModal">
     <div class="modal-content">
       <div class="modal-icon">
@@ -398,10 +462,56 @@ if ($filter_status !== '') {
 
   <script src="../assets/js/common.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
-  <script>
-    const formFilter = document.getElementById('filterForm');
 
-    // ---------- Modal detail ----------
+  <!-- ========== URUTKAN TABEL ========== -->
+  <script>
+    (function () {
+      'use strict';
+      var tabel = document.getElementById('tblPengembalian');
+      if (!tabel) return;
+      var tbody = tabel.querySelector('tbody');
+      var semuaTh = Array.prototype.slice.call(tabel.querySelectorAll('thead th'));
+      var ths = semuaTh.filter(function (th) { return th.classList.contains('sortable'); });
+
+      function barisData() {
+        return Array.prototype.slice.call(tbody.querySelectorAll('tr:not(.row-kosong)'));
+      }
+      function teks(el) { return (el ? el.textContent : '').replace(/\s+/g, ' ').trim(); }
+
+      function urutkan(th, arah) {
+        var idx = semuaTh.indexOf(th);
+        var tipe = th.dataset.type;
+        var rows = barisData();
+        rows.sort(function (a, b) {
+          var ca = a.children[idx], cb = b.children[idx], hasil;
+          if (tipe === 'num') {
+            var na = parseFloat(ca.dataset.v), nb = parseFloat(cb.dataset.v);
+            if (isNaN(na)) na = 0;
+            if (isNaN(nb)) nb = 0;
+            hasil = na - nb;
+            if (hasil === 0) hasil = teks(ca).localeCompare(teks(cb), 'id', { numeric: true, sensitivity: 'base' });
+          } else {
+            hasil = teks(ca).localeCompare(teks(cb), 'id', { numeric: true, sensitivity: 'base' });
+          }
+          return arah === 'ascending' ? hasil : -hasil;
+        });
+        rows.forEach(function (r) { tbody.appendChild(r); });
+        ths.forEach(function (t) {
+          t.setAttribute('aria-sort', t === th ? arah : 'none');
+        });
+      }
+
+      ths.forEach(function (th) {
+        th.querySelector('.sort-btn').addEventListener('click', function () {
+          var arah = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+          urutkan(th, arah);
+        });
+      });
+    })();
+  </script>
+
+  <!-- ========== MODAL DETAIL ========== -->
+  <script>
     const detailModal = document.getElementById('detailModal');
     function bukaDetail(btn) {
       const d = JSON.parse(btn.dataset.detail);
@@ -429,19 +539,24 @@ if ($filter_status !== '') {
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') tutupDetail();
     });
+  </script>
 
-    // ---------- Filter panel pengembalian (adaptasi filter.js) ----------
+  <!-- ========== FILTER PANEL ========== -->
+  <script>
     (function () {
       'use strict';
       function $(id) { return document.getElementById(id); }
       function on(el, ev, fn) { if (el) el.addEventListener(ev, fn); }
 
       function init() {
+        var form = $('filterForm');
         var wrap = $('fxWrap');
         var btn = $('fxBtn');
         var panel = $('fxPanel');
         var back = $('fxBackdrop');
         if (!wrap || !btn || !panel) return;
+
+        if (back && back.parentNode !== document.body) document.body.appendChild(back);
 
         var badge = $('fxBadge');
         var inDari = $('fxDari'), inSampai = $('fxSampai');
@@ -457,7 +572,11 @@ if ($filter_status !== '') {
         function hv(k) { return H[k] ? H[k].value : ''; }
         function hs(k, v) { if (H[k]) H[k].value = v; }
 
-        var NAMA_STATUS = { tepat: 'Tepat Waktu', terlambat: 'Terlambat' };
+        var NAMA_STATUS = {
+          aktif: 'Aktif',
+          mendekati: 'Mendekati batas',
+          terlambat: 'Terlambat'
+        };
         var JAM_AWAL = '00:00', JAM_AKHIR = '23:59';
         var draft = {};
 
@@ -540,6 +659,7 @@ if ($filter_status !== '') {
         function buka(b) {
           panel.hidden = !b;
           if (back) back.hidden = !b;
+          document.body.classList.toggle('fx-open', b);
           btn.setAttribute('aria-expanded', b ? 'true' : 'false');
           if (b) { salin(); gambar(); }
         }
@@ -554,7 +674,7 @@ if ($filter_status !== '') {
           hs('status', n.status || '');
           hs('dari', n.dari ? n.dari + 'T' + dJam : '');
           hs('sampai', n.sampai ? n.sampai + 'T' + sJam : '');
-          if (formFilter) formFilter.submit();
+          if (form) form.submit();
         }
 
         function renderAktif() {
@@ -569,6 +689,7 @@ if ($filter_status !== '') {
 
           boxAktif.innerHTML = '';
           boxAktif.hidden = items.length === 0;
+
           items.forEach(function (it) {
             var el = document.createElement('span');
             el.className = 'fx-tag';
@@ -585,6 +706,7 @@ if ($filter_status !== '') {
             el.appendChild(x);
             boxAktif.appendChild(el);
           });
+
           if (items.length > 1) {
             var all = document.createElement('button');
             all.type = 'button';
