@@ -215,8 +215,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
       <p class="about">
         Nikmati perjalanan di kampus yang lebih praktis dan ramah lingkungan bersama GOWES.
-        Pinjam Sepeda dengan mudah tanpa perlu kartu identitas fisik.
-        Cukup scan QR Code, pilih durasi peminjaman, dan siap berkeliling kampus.
+        Pinjam Go-bike dengan mudah: cukup scan QR Code, pilih durasi peminjaman, lalu titipkan kartu identitas fisik di pos penjagaan. 
+        Kini kamu siap menjelajahi kampus dengan lebih nyaman dan aman!
       </p>
     </aside>
     
