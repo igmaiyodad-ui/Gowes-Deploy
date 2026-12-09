@@ -24,6 +24,8 @@ if (!$is_admin && $id_shelter_petugas === 0) {
 
 // ==========================================
 // KONFIRMASI KEMBALI (UNIT JADI TERSEDIA + AUTO-SANKSI)
+// Hanya bisa jika peminjam sudah mengajukan pengembalian
+// (status 'Menunggu Kembali')
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])) {
   if ($is_admin) {
@@ -45,8 +47,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
       notif_redirect('Akses Ditolak.');
     }
 
-    if (!in_array($data['status_peminjaman'], ['Dipinjam', 'Menunggu Kembali'], true)) {
-      notif_redirect('Peminjaman ini sudah diproses.');
+    if ($data['status_peminjaman'] !== 'Menunggu Kembali') {
+      notif_redirect('Peminjam belum mengajukan pengembalian.');
     }
 
     // Waktu dihitung di PHP (WIB), konsisten dengan konfirmasi pinjam
@@ -61,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
                               waktu_kembali = :now,
                               status_keterlambatan = :ket
                           WHERE id_peminjaman = :id
-                            AND status_peminjaman IN ('Dipinjam', 'Menunggu Kembali')");
+                            AND status_peminjaman = 'Menunggu Kembali'");
     $upd->execute([
       'now' => date('Y-m-d H:i:s', $now),
       'ket' => $is_late ? 'Terlambat' : 'Tepat Waktu',
@@ -398,7 +400,7 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
                     $sisa_text    = sprintf('Lewat %d:%02d:%02d', floor($late / 3600), floor(($late % 3600) / 60), $late % 60);
                     $status_label = 'Terlambat';
                     $badge_cls    = 'terlambat';
-                  } elseif ($diff <= 2700) {
+                  } elseif ($diff <= 300) {
                     $sisa_text    = sprintf('%02d:%02d:%02d', floor($diff / 3600), floor(($diff % 3600) / 60), $diff % 60);
                     $status_label = $menunggu_kembali ? 'Menunggu Kembali' : 'Mendekati batas';
                     $badge_cls    = $menunggu_kembali ? 'menunggu' : 'mendekati';
@@ -430,13 +432,14 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
                     <td>
                       <?php if (!$is_admin): ?>
                         <div class="actions">
-                          <!-- Form Konfirmasi Kembali (Disabled sampai KTM Diserahkan diklik) -->
+                          <!-- Form Konfirmasi Kembali (aktif setelah KTM Diserahkan diklik) -->
                           <form method="POST" action="" style="margin: 0;" onsubmit="return confirm('ACC pengembalian sepeda ini?')">
                             <input type="hidden" name="konfirmasi_kembali" value="<?= (int) $row['id_peminjaman'] ?>">
                             <button type="submit" class="btn-action btn-konfirmasi" disabled>Konfirmasi Kembali</button>
                           </form>
-                          <!-- Tombol KTM Diserahkan -->
-                          <button type="button" class="btn-action btn-konfirmasi" onclick="serahkanKTM(this)">KTM Diserahkan</button>
+                          <!-- KTM Diserahkan: aktif hanya jika peminjam sudah mengajukan pengembalian -->
+                          <button type="button" class="btn-action btn-konfirmasi" onclick="serahkanKTM(this)"
+                            <?= $menunggu_kembali ? '' : 'disabled title="Menunggu peminjam mengajukan pengembalian"' ?>>KTM Diserahkan</button>
                         </div>
                       <?php else: ?>
                         <div class="actions">
@@ -555,7 +558,7 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
           if (menunggu) {
             statusCell.innerHTML = '<span class="status-pill menunggu">Menunggu Kembali</span>';
           } else {
-            statusCell.innerHTML = diff <= 2700
+            statusCell.innerHTML = diff <= 300
               ? '<span class="status-pill mendekati">Mendekati batas</span>'
               : '<span class="status-pill aktif">Aktif</span>';
           }
@@ -835,9 +838,12 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
       else init();
     })();
 
-    // ---------- Auto-refresh tiap 15 detik, kecuali saat popup/filter dipakai ----------
+    // ---------- Auto-refresh tiap 15 detik ----------
+    // Ditahan saat popup/filter dipakai, ada input difokus, atau
+    // petugas sudah menekan "KTM Diserahkan" (supaya tombol tidak ter-reset).
+    // Saat peminjam mengajukan kembali, tombol petugas menyala otomatis setelah refresh.
     setInterval(function () {
-      const sibuk = document.querySelector('.dm-overlay.show, .modal-overlay.active, .fx-panel:not([hidden])')
+      const sibuk = document.querySelector('.dm-overlay.show, .modal-overlay.active, .fx-panel:not([hidden]), .btn-ktm.success')
         || (document.activeElement && document.activeElement.tagName === 'INPUT');
       if (!sibuk) location.reload();
     }, 15000);
