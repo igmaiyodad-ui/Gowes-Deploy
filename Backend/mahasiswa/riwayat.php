@@ -37,6 +37,8 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/mahasiswa.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
+  <!-- TAMBAHAN: CSS Footer -->
+  <link rel="stylesheet" href="../assets/css/footer.css">
 </head>
 
 <body class="user">
@@ -107,6 +109,9 @@ $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 
       <?php endif; ?>
     </div>
   </main>
+  
+  <!-- TAMBAHAN: Script Footer -->
+  <script src="../assets/js/footer.js"></script>
 
   <nav class="tabbar">
     <div class="tabbar-in">

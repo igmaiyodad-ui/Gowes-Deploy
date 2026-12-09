@@ -20,10 +20,12 @@ if ($is_logged_in) {
 }
 
 try {
+    // MENAMBAHKAN 'HAVING' UNTUK MENYARING HANYA SHELTER YANG PUNYA UNIT TERSEDIA
     $sql = "SELECT s.nama_shelter, s.lokasi, COUNT(sp.id_sepeda) AS total_unit,
                 SUM(CASE WHEN sp.status_ketersediaan = 'Tersedia' THEN 1 ELSE 0 END) AS unit_tersedia
             FROM shelter s LEFT JOIN sepeda sp ON s.id_shelter = sp.id_shelter
-            GROUP BY s.id_shelter, s.nama_shelter, s.lokasi";
+            GROUP BY s.id_shelter, s.nama_shelter, s.lokasi
+            HAVING SUM(CASE WHEN sp.status_ketersediaan = 'Tersedia' THEN 1 ELSE 0 END) > 0";
     $shelters = $pdo->query($sql)->fetchAll();
 } catch (PDOException $e) { die("Error: " . $e->getMessage()); }
 ?>
@@ -61,7 +63,7 @@ try {
         <div class="dash-left">
           <section class="hero">
             <h2>Go-bike Kampus POLINEMA</h2>
-            <p>Sepeda listrik untuk mobilitas mahasiswa di area kampus. Pinjam mandiri lewat QR Code, tanpa titip KTM.</p>
+            <p>Sepeda untuk mobilitas mahasiswa di area kampus. Tinggal scan QR Code dan titipkan KTM/kartu identitas fisikmu di pos petugas!</p>
             <a class="btn btn-white" href="<?= $href_scan ?>" <?= $disabled_style ?>><span class="m">Scan QR sekarang</span><span class="d">Scan QR Sekarang!</span></a>
           </section>
           <section class="card cara">
@@ -86,21 +88,24 @@ try {
                     <div class="shelter">
                       <div class="card-head">
                         <span class="card-title lg"><?= htmlspecialchars($shelter['nama_shelter']) ?></span>
-                        <?php if ($shelter['unit_tersedia'] > 0): ?><span class="chip chip-ok">Tersedia</span>
-                        <?php else: ?><span class="chip" style="background:#ffebee; color:#c62828;">Habis</span><?php endif; ?>
+                        <!-- Karena sudah difilter di SQL, kita tidak perlu IF ELSE untuk "Habis" lagi -->
+                        <span class="chip chip-ok">Tersedia</span>
                       </div>
                       <p class="card-note"><?= htmlspecialchars($shelter['lokasi']) ?></p>
                       <span class="card-link"><?= $shelter['unit_tersedia'] ?> dari <?= $shelter['total_unit'] ?> unit tersedia</span>
                     </div>
                 <?php endforeach; ?>
-            <?php else: ?><p class="card-note">Belum ada data shelter.</p><?php endif; ?>
+            <?php else: ?>
+                <!-- Pesan jika semua shelter sedang kosong/habis -->
+                <p class="card-note">Saat ini tidak ada shelter dengan unit yang tersedia.</p>
+            <?php endif; ?>
           </section>
         </div>
       </div>
     </div>
   </main>
   
-    <script src="../assets/js/footer.js"></script>
+  <script src="../assets/js/footer.js"></script>
 
   <nav class="tabbar">
     <div class="tabbar-in">

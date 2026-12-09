@@ -45,6 +45,8 @@ if ($sanksi_terakhir) {
   <link rel="stylesheet" href="../assets/css/fonts.css"><link rel="stylesheet" href="../assets/css/tokens.css">
   <link rel="stylesheet" href="../assets/css/base.css"><link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/mahasiswa.css"><link rel="stylesheet" href="../assets/css/loader.css">
+  <!-- TAMBAHAN: CSS Footer -->
+  <link rel="stylesheet" href="../assets/css/footer.css">
 </head>
 <body class="user">
   <header class="topbar">
@@ -90,6 +92,9 @@ if ($sanksi_terakhir) {
       <?php endif; ?>
     </div>
   </main>
+  
+  <!-- TAMBAHAN: Script Footer -->
+  <script src="../assets/js/footer.js"></script>
 
   <nav class="tabbar">
     <div class="tabbar-in">
