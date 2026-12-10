@@ -105,7 +105,8 @@ function formatTanggalIndo($dateString) {
   if (!$dateString) return '-';
   $bln = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
   $d = new DateTime($dateString);
-  return $d->format('j') . ' ' . $bln[(int) $d->format('n') - 1] . ' ' . $d->format('Y');
+  // Array bulan mulai dari indeks 1, jadi tidak perlu dikurangi 1
+  return $d->format('d') . ' ' . $bln[(int) $d->format('n')] . ' ' . $d->format('Y');
 }
 
 // Ringkasan filter aktif (untuk judul hasil ekspor)
@@ -178,6 +179,7 @@ if (isset($_GET['export'])) {
     [$label, ] = labelKondisi($row['nilai_ban'], $row['nilai_rem'], $row['nilai_rantai'], $row['nilai_rangka_bodi']);
     echo "<tr><td class='text-center'>" . $no++ . "</td><td class='text-center'>" . formatTanggalIndo($row['tgl_lapor']) . "</td><td class='text-center text-bold'>" . htmlspecialchars($row['kode_qr']) . "</td><td class='text-center text-bold'>" . htmlspecialchars($row['nama']) . "</td><td class='text-center'>" . $label . "</td><td>" . htmlspecialchars($row['keterangan'] ?: '-') . "</td></tr>";
   }
+  if (!$laporan) echo "<tr><td colspan='6' class='text-center'>Tidak ada data.</td></tr>";
   echo "</tbody></table></body></html>";
   exit;
 }
@@ -199,33 +201,80 @@ if (isset($_GET['export'])) {
   <link rel="stylesheet" href="../assets/css/custom.css">
 
   <style>
-    /* ---------- Header tabel yang bisa diurutkan ---------- */
-    .tbl th.sortable { padding: 0; }
-    .tbl th.sortable .sort-btn {
-      display: inline-flex;
+    /* ---------- Tabel laporan: lebar kolom terkunci & sejajar (desktop) ---------- */
+    @media (min-width: 769px) {
+      #tblLaporan {
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: collapse;
+      }
+      #tblLaporan th,
+      #tblLaporan td {
+        padding: 14px 16px !important;
+        text-align: left !important;
+        vertical-align: middle;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #tblLaporan .c { text-align: center !important; }
+      /* Keterangan boleh turun baris supaya tidak terpotong */
+      #tblLaporan td.ket {
+        white-space: normal;
+        overflow: visible;
+        line-height: 1.45;
+        word-break: break-word;
+      }
+    }
+
+    /* ---------- Header yang bisa diurutkan: padding sama dengan sel isi ---------- */
+    #tblLaporan th.sortable { padding: 0 !important; }
+    #tblLaporan th.sortable .sort-btn {
+      display: flex;
       align-items: center;
+      justify-content: flex-start;
       gap: 6px;
       width: 100%;
-      padding: 12px 14px;
+      padding: 14px 16px;
       border: none;
       background: transparent;
       font: inherit;
       color: inherit;
-      text-align: left;
       cursor: pointer;
       white-space: nowrap;
     }
-    .tbl th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
-    .tbl th.sortable .sort-ico {
+    #tblLaporan th.c .sort-btn { justify-content: center; }
+    #tblLaporan th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
+    #tblLaporan th.sortable .sort-btn:focus-visible {
+      outline: 2px solid var(--gw-accent, #3b2fa6);
+      outline-offset: -2px;
+      border-radius: 6px;
+    }
+    #tblLaporan .sort-ico {
       width: 14px; height: 14px; flex: 0 0 auto;
       opacity: .55;
       transition: transform .2s ease, opacity .2s ease;
     }
-    .tbl th.sortable[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
-    .tbl th.sortable[aria-sort="ascending"] .sort-btn,
-    .tbl th.sortable[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
-    .tbl th.sortable[aria-sort="ascending"] .sort-ico,
-    .tbl th.sortable[aria-sort="descending"] .sort-ico { opacity: 1; }
+    #tblLaporan th[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
+    #tblLaporan th[aria-sort="ascending"] .sort-btn,
+    #tblLaporan th[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
+    #tblLaporan th[aria-sort="ascending"] .sort-ico,
+    #tblLaporan th[aria-sort="descending"] .sort-ico { opacity: 1; }
+
+    /* Chip kondisi: teks pas di tengah pill */
+    #tblLaporan td .chip {
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      height: 26px !important;
+      padding: 0 14px !important;
+      line-height: 1 !important;
+      font-size: 11.5px;
+      vertical-align: middle;
+      box-sizing: border-box;
+    }
+    #tblLaporan td.unit { font-weight: 700; font-variant-numeric: tabular-nums; }
+    #tblLaporan td.tgl { font-variant-numeric: tabular-nums; }
 
     /* ---------- Toolbar ---------- */
     .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -253,7 +302,22 @@ if (isset($_GET['export'])) {
       font-size: 12.5px;
       font-weight: 700;
     }
-    .tbl td .chip { font-size: 11.5px; padding: 4px 12px; }
+
+    /* ---------- Empty state mobile ---------- */
+    @media (max-width: 768px) {
+      .row-kosong td {
+        position: sticky !important;
+        left: 0 !important;
+        width: calc(100vw - 64px) !important;
+        max-width: 100% !important;
+        display: block !important;
+        text-align: center !important;
+        padding: 40px 20px !important;
+        white-space: normal !important;
+        border-bottom: none !important;
+        box-sizing: border-box !important;
+      }
+    }
   </style>
 </head>
 
@@ -428,18 +492,25 @@ if (isset($_GET['export'])) {
 
         <div class="table-wrap">
           <table class="tbl" id="tblLaporan">
+            <colgroup>
+              <col style="width:15%">
+              <col style="width:13%">
+              <col style="width:24%">
+              <col style="width:17%">
+              <col style="width:31%">
+            </colgroup>
             <thead>
               <tr>
-                <th class="sortable" data-type="text" aria-sort="none">
+                <th class="sortable" data-type="num" aria-sort="none">
                   <button type="button" class="sort-btn">Tanggal<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
-                <th class="sortable" data-type="text" aria-sort="none">
+                <th class="sortable c" data-type="text" aria-sort="none">
                   <button type="button" class="sort-btn">Unit<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
                 <th class="sortable" data-type="text" aria-sort="none">
                   <button type="button" class="sort-btn">Nama<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
-                <th>Kondisi</th>
+                <th class="c">Kondisi</th>
                 <th>Keterangan</th>
               </tr>
             </thead>
@@ -454,16 +525,16 @@ if (isset($_GET['export'])) {
                   );
                   ?>
                   <tr>
-                    <td data-label="Tanggal"><?= $tgl ?></td>
-                    <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
-                    <td data-label="Kondisi"><span class="chip <?= $chip_class ?>"><?= $status_text ?></span></td>
-                    <td data-label="Keterangan"><?= !empty($row['keterangan']) ? htmlspecialchars($row['keterangan']) : '-' ?></td>
+                    <td class="tgl" data-label="Tanggal" data-v="<?= (int) $ts ?>"><?= $tgl ?></td>
+                    <td class="unit c" data-label="Unit"><?= htmlspecialchars($row['kode_qr']) ?></td>
+                    <td data-label="Nama" title="<?= htmlspecialchars($row['nama']) ?>"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td class="c" data-label="Kondisi"><span class="chip <?= $chip_class ?>"><?= $status_text ?></span></td>
+                    <td class="ket" data-label="Keterangan"><?= !empty($row['keterangan']) ? htmlspecialchars($row['keterangan']) : '-' ?></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
-                <tr>
-                  <td colspan="5" style="text-align:center; color: var(--muted); padding: 30px;">Belum ada laporan kondisi.</td>
+                <tr class="row-kosong">
+                  <td colspan="5" class="c" style="color: var(--muted); padding: 30px;">Belum ada laporan kondisi.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
