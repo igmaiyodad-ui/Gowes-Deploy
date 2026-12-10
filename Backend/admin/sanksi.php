@@ -30,7 +30,6 @@ if ($dari !== '' || $sampai !== '') {
 }
 
 // ---------- Daftar jenis sanksi untuk filter ----------
-// Disesuaikan menjadi Terlambat dan Tepat Waktu sesuai permintaan
 $daftar_jenis = ['Terlambat', 'Tepat Waktu'];
 if (!in_array($filter_jenis, $daftar_jenis, true)) $filter_jenis = '';
 
@@ -84,7 +83,7 @@ try {
 
 $bulan_indo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
 
-// Format periode seperti desain: "03–06 Okt 2026", "28 Sep–05 Okt 2026"
+// Format periode: "03–06 Okt 2026", "28 Sep–05 Okt 2026"
 function formatPeriode($mulai, $selesai, $bulan)
 {
   $d1 = date('d', $mulai);
@@ -116,7 +115,7 @@ function sanksiInfo($row, $bulan_indo)
     $ket_text  = $row['jenis_tanggungan'];
   } else {
     $ket_class = 'chip-ok';
-    $ket_text  = 'Aktif';
+    $ket_text  = 'Selesai';
   }
 
   if (!$is_aktif) {
@@ -257,33 +256,71 @@ if (isset($_GET['export'])) {
   <link rel="stylesheet" href="../assets/css/custom.css">
 
   <style>
-    /* ---------- Header tabel yang bisa diurutkan ---------- */
-    .tbl th.sortable { padding: 0; }
-    .tbl th.sortable .sort-btn {
-      display: inline-flex;
+    /* ---------- Tabel sanksi: lebar kolom terkunci & sejajar (desktop) ---------- */
+    @media (min-width: 769px) {
+      #tblSanksi {
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: collapse;
+      }
+      #tblSanksi th,
+      #tblSanksi td {
+        padding: 14px 16px !important;
+        text-align: left !important;
+        vertical-align: middle;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #tblSanksi .c { text-align: center !important; }
+    }
+
+    /* ---------- Header yang bisa diurutkan: padding sama dengan sel isi ---------- */
+    #tblSanksi th.sortable { padding: 0 !important; }
+    #tblSanksi th.sortable .sort-btn {
+      display: flex;
       align-items: center;
+      justify-content: flex-start;
       gap: 6px;
       width: 100%;
-      padding: 12px 14px;
+      padding: 14px 16px;
       border: none;
       background: transparent;
       font: inherit;
       color: inherit;
-      text-align: left;
       cursor: pointer;
       white-space: nowrap;
     }
-    .tbl th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
-    .tbl th.sortable .sort-ico {
+    #tblSanksi th.c .sort-btn { justify-content: center; }
+    #tblSanksi th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
+    #tblSanksi th.sortable .sort-btn:focus-visible {
+      outline: 2px solid var(--gw-accent, #3b2fa6);
+      outline-offset: -2px;
+      border-radius: 6px;
+    }
+    #tblSanksi .sort-ico {
       width: 14px; height: 14px; flex: 0 0 auto;
       opacity: .55;
       transition: transform .2s ease, opacity .2s ease;
     }
-    .tbl th.sortable[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
-    .tbl th.sortable[aria-sort="ascending"] .sort-btn,
-    .tbl th.sortable[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
-    .tbl th.sortable[aria-sort="ascending"] .sort-ico,
-    .tbl th.sortable[aria-sort="descending"] .sort-ico { opacity: 1; }
+    #tblSanksi th[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
+    #tblSanksi th[aria-sort="ascending"] .sort-btn,
+    #tblSanksi th[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
+    #tblSanksi th[aria-sort="ascending"] .sort-ico,
+    #tblSanksi th[aria-sort="descending"] .sort-ico { opacity: 1; }
+
+    #tblSanksi td .chip {
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      height: 26px !important;
+      padding: 0 14px !important;
+      line-height: 1 !important;
+      font-size: 11.5px;
+      vertical-align: middle;
+      box-sizing: border-box;
+    }
+    #tblSanksi td.id { font-weight: 700; font-variant-numeric: tabular-nums; }
 
     /* ---------- Toolbar ---------- */
     .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -311,7 +348,6 @@ if (isset($_GET['export'])) {
       font-size: 12.5px;
       font-weight: 700;
     }
-    .tbl td .chip { font-size: 11.5px; padding: 4px 12px; }
 
     /* ---------- Empty state mobile ---------- */
     @media (max-width: 768px) {
@@ -338,7 +374,7 @@ if (isset($_GET['export'])) {
       .main { padding: 0 !important; margin: 0 !important; width: 100% !important; }
       body.admin, body.admin .main, body.admin .panel { background: #fff !important; box-shadow: none !important; }
       body.admin .panel { padding: 0 !important; }
-      .tbl th.sortable .sort-btn { padding: 8px 10px; }
+      #tblSanksi th.sortable .sort-btn { padding: 8px 10px; }
     }
   </style>
 </head>
@@ -500,6 +536,13 @@ if (isset($_GET['export'])) {
 
         <div class="table-wrap">
           <table class="tbl" id="tblSanksi">
+            <colgroup>
+              <col style="width:19%">
+              <col style="width:29%">
+              <col style="width:16%">
+              <col style="width:18%">
+              <col style="width:18%">
+            </colgroup>
             <thead>
               <tr>
                 <th class="sortable" data-type="text" aria-sort="none">
@@ -508,11 +551,11 @@ if (isset($_GET['export'])) {
                 <th class="sortable" data-type="text" aria-sort="none">
                   <button type="button" class="sort-btn">Nama<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
-                <th class="sortable" data-type="num" aria-sort="none">
+                <th class="sortable c" data-type="num" aria-sort="none">
                   <button type="button" class="sort-btn">Status Terlambat<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
-                <th>Keterangan</th>
-                <th class="sortable" data-type="num" aria-sort="none">
+                <th class="c">Keterangan</th>
+                <th class="sortable c" data-type="num" aria-sort="none">
                   <button type="button" class="sort-btn">Periode Suspen<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
               </tr>
@@ -525,16 +568,16 @@ if (isset($_GET['export'])) {
                     $tgl_mulai = strtotime($row['tgl_mulai']);
                   ?>
                   <tr>
-                    <td data-label="Nomor Identitas"><?= htmlspecialchars($row['no_identitas']) ?></td>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
-                    <td data-label="Status Terlambat" data-v="<?= (int) $row['total_terlambat'] ?>"><?= (int) $row['total_terlambat'] ?> kali</td>
-                    <td data-label="Keterangan"><span class="chip <?= $ket_class ?>"><?= htmlspecialchars($ket_text) ?></span></td>
-                    <td data-label="Periode Suspen" data-v="<?= (int) $tgl_mulai ?>"><?= htmlspecialchars($periode_text) ?></td>
+                    <td class="id" data-label="Nomor Identitas"><?= htmlspecialchars($row['no_identitas']) ?></td>
+                    <td data-label="Nama" title="<?= htmlspecialchars($row['nama']) ?>"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td class="c" data-label="Status Terlambat" data-v="<?= (int) $row['total_terlambat'] ?>"><?= (int) $row['total_terlambat'] ?> kali</td>
+                    <td class="c" data-label="Keterangan"><span class="chip <?= $ket_class ?>"><?= htmlspecialchars($ket_text) ?></span></td>
+                    <td class="c" data-label="Periode Suspen" data-v="<?= (int) $tgl_mulai ?>"><?= htmlspecialchars($periode_text) ?></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr class="row-kosong">
-                  <td colspan="5" style="text-align:center; color: var(--muted); padding: 30px;">Belum ada data sanksi.</td>
+                  <td colspan="5" class="c" style="color: var(--muted); padding: 30px;">Belum ada data sanksi.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
