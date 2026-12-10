@@ -37,6 +37,14 @@ $label_status = [
 ];
 
 /* =========================================
+   BATALKAN OTOMATIS "Menunggu" > 15 menit
+   (dijalankan SEBELUM SELECT supaya tabel langsung menampilkan data terbaru)
+   ========================================= */
+$pdo->prepare("UPDATE peminjaman SET status_peminjaman = 'Selesai', waktu_kembali = :now
+               WHERE status_peminjaman = 'Menunggu' AND waktu_mulai < :batas")
+    ->execute(['now' => date('Y-m-d H:i:s'), 'batas' => date('Y-m-d H:i:s', time() - 900)]);
+
+/* =========================================
    QUERY
    ========================================= */
 $where_clauses = ["p.waktu_kembali IS NULL"];
@@ -71,10 +79,6 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $peminjaman = $stmt->fetchAll();
 
-$pdo->prepare("UPDATE peminjaman SET status_peminjaman = 'Selesai', waktu_kembali = :now
-               WHERE status_peminjaman = 'Menunggu' AND waktu_mulai < :batas")
-    ->execute(['now' => date('Y-m-d H:i:s'), 'batas' => date('Y-m-d H:i:s', time() - 900)]);
-
 /* =========================================
    HELPER
    ========================================= */
@@ -91,7 +95,7 @@ function tglIndoPanjang($dateString) {
   if (!$dateString) return '-';
   $bulan = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   $ts = strtotime($dateString);
-  return (int) date('j', $ts) . ' ' . $bulan[(int) date('n', $ts)] . ' ' . date('Y', $ts);
+  return date('d', $ts) . ' ' . $bulan[(int) date('n', $ts)] . ' ' . date('Y', $ts);
 }
 
 function formatTanggalWaktuIndo($dateString) {
@@ -123,6 +127,8 @@ if ($filter_status !== '') {
     return statusPinjam($row, $now) === $filter_status;
   }));
 }
+
+$ico_sort = '<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>';
 ?>
 <!doctype html>
 <html lang="id">
@@ -139,19 +145,112 @@ if ($filter_status !== '') {
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
-  
-  <!-- TAMBAHAN CSS UNTUK IKON HEADER TABEL -->
+
   <style>
-    .tbl th .th-sort {
+    /* ---------- Tabel peminjaman: lebar kolom terkunci & sejajar (desktop) ---------- */
+    @media (min-width: 769px) {
+      #tblPeminjaman {
+        width: 100%;
+        min-width: 1050px;      /* layar sempit: tabel di-scroll ke samping, bukan dipadatkan */
+        table-layout: auto;     /* lebar kolom mengikuti judul & isinya */
+        border-collapse: collapse;
+      }
+      #tblPeminjaman td.nama { width: 22%; }
+      #tblPeminjaman th,
+      #tblPeminjaman td {
+        padding: 14px 16px !important;
+        text-align: left !important;
+        vertical-align: middle;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #tblPeminjaman .c { text-align: center !important; }
+    }
+
+    @media (min-width: 769px) {
+      .table-wrap { overflow-x: auto; }
+    }
+
+    /* ---------- Header yang bisa diurutkan ---------- */
+    #tblPeminjaman th.sortable { padding: 0 !important; }
+    #tblPeminjaman th.sortable .sort-btn {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 6px;
+      width: 100%;
+      padding: 14px 16px;
+      border: none;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      line-height: 1.3;
+      box-sizing: border-box;
+    }
+    #tblPeminjaman th.c .sort-btn { justify-content: center; }
+    #tblPeminjaman th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
+    #tblPeminjaman th.sortable .sort-btn:focus-visible {
+      outline: 2px solid var(--gw-accent, #3b2fa6);
+      outline-offset: -2px;
+      border-radius: 6px;
+    }
+    #tblPeminjaman .sort-ico {
+      width: 14px; height: 14px; flex: 0 0 auto;
+      opacity: .55;
+      transition: transform .2s ease, opacity .2s ease;
+    }
+    #tblPeminjaman th[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
+    #tblPeminjaman th[aria-sort="ascending"] .sort-btn,
+    #tblPeminjaman th[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
+    #tblPeminjaman th[aria-sort="ascending"] .sort-ico,
+    #tblPeminjaman th[aria-sort="descending"] .sort-ico { opacity: 1; }
+
+    #tblPeminjaman td.unit { font-weight: 700; }
+    #tblPeminjaman td.waktu,
+    #tblPeminjaman td .countdown,
+    #tblPeminjaman td .sisa-late { font-variant-numeric: tabular-nums; }
+
+    /* Chip status: teks pas di tengah pill */
+    #tblPeminjaman td .chip {
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      height: 26px !important;
+      padding: 0 14px !important;
+      line-height: 1 !important;
+      font-size: 11.5px;
+      vertical-align: middle;
+      box-sizing: border-box;
+    }
+
+    /* Tombol Detail: ukuran tetap & teks di tengah */
+    #tblPeminjaman td .btn-detail {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
+      height: 30px;
+      padding: 0 16px;
+      line-height: 1;
+      vertical-align: middle;
     }
-    .tbl th .th-sort svg {
-      width: 14px;
-      height: 14px;
-      color: #9ca3af; /* Warna abu-abu keunguan sesuai gambar */
-      stroke-width: 2.5;
+
+    /* ---------- Empty state mobile ---------- */
+    @media (max-width: 768px) {
+      .row-kosong td {
+        position: sticky !important;
+        left: 0 !important;
+        width: calc(100vw - 64px) !important;
+        max-width: 100% !important;
+        display: block !important;
+        text-align: center !important;
+        padding: 40px 20px !important;
+        white-space: normal !important;
+        border-bottom: none !important;
+        box-sizing: border-box !important;
+      }
     }
   </style>
 </head>
@@ -296,14 +395,23 @@ if ($filter_status !== '') {
           <table class="tbl" id="tblPeminjaman">
             <thead>
               <tr>
-                <!-- PENAMBAHAN IKON SORT PADA HEADER -->
-                <th><span class="th-sort">Nama <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
-                <th><span class="th-sort">Unit <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
-                <th><span class="th-sort">Tanggal Peminjaman <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
-                <th><span class="th-sort">Waktu Peminjaman <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
-                <th><span class="th-sort">Sisa Waktu <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></span></th>
-                <th>Status</th>
-                <th>Info</th>
+                <th class="sortable" data-type="text" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="lbl">Nama</span><?= $ico_sort ?></button>
+                </th>
+                <th class="sortable c" data-type="text" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="lbl">Unit</span><?= $ico_sort ?></button>
+                </th>
+                <th class="sortable" data-type="num" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="lbl">Tanggal Peminjaman</span><?= $ico_sort ?></button>
+                </th>
+                <th class="sortable c" data-type="num" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="lbl">Waktu Peminjaman</span><?= $ico_sort ?></button>
+                </th>
+                <th class="sortable c" data-type="num" aria-sort="none">
+                  <button type="button" class="sort-btn"><span class="lbl">Sisa Waktu</span><?= $ico_sort ?></button>
+                </th>
+                <th class="c">Status</th>
+                <th class="c">Info</th>
               </tr>
             </thead>
             <tbody>
@@ -313,18 +421,22 @@ if ($filter_status !== '') {
                   $st = statusPinjam($row, $now);
                   [$chip_class, $chip_text] = $status_map[$st];
 
+                  $mulai_ts = strtotime($row['waktu_mulai']);
                   $batas_time = strtotime($row['batas_kembali']);
                   $selisih = $batas_time - $now;
-                  $jam_mulai = date('H.i', strtotime($row['waktu_mulai']));
+                  $jam_mulai = date('H.i', $mulai_ts);
                   $tgl_pinjam = tglIndoPanjang($row['waktu_mulai']);
 
                   if ($st === 'menunggu') {
                     $sisa_html = '<span class="sisa-wait">Belum Mulai</span>';
+                    $sisa_v = 999999999; // selalu paling bawah saat urut naik
                   } elseif ($st === 'terlambat') {
                     $diff = abs($selisih);
                     $sisa_html = '<span class="sisa-late">Lewat ' . sprintf("%02d:%02d:%02d", floor($diff / 3600), floor(($diff % 3600) / 60), $diff % 60) . '</span>';
+                    $sisa_v = $selisih;
                   } else {
                     $sisa_html = '<span class="countdown" data-target="' . date('Y-m-d\TH:i:s', $batas_time) . '">...</span>';
+                    $sisa_v = $selisih;
                   }
 
                   $detail = [
@@ -341,20 +453,20 @@ if ($filter_status !== '') {
                   ];
                   ?>
                   <tr>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
-                    <td data-label="Unit"><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
-                    <td data-label="Tanggal Peminjaman" class="col-waktu"><?= $tgl_pinjam ?></td>
-                    <td data-label="Waktu Peminjaman" class="col-waktu"><?= $jam_mulai ?></td>
-                    <td data-label="Sisa Waktu"><?= $sisa_html ?></td>
-                    <td data-label="Status"><span class="chip <?= $chip_class ?>"><?= $chip_text ?></span></td>
-                    <td data-label="" class="col-info">
+                    <td class="nama" data-label="Nama" title="<?= htmlspecialchars($row['nama']) ?>"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td data-label="Unit" class="unit c"><?= htmlspecialchars($row['kode_qr']) ?></td>
+                    <td data-label="Tanggal Peminjaman" class="waktu col-waktu" data-v="<?= (int) $mulai_ts ?>"><?= $tgl_pinjam ?></td>
+                    <td data-label="Waktu Peminjaman" class="waktu col-waktu c" data-v="<?= (int) $mulai_ts ?>"><?= $jam_mulai ?></td>
+                    <td data-label="Sisa Waktu" class="c" data-v="<?= (int) $sisa_v ?>"><?= $sisa_html ?></td>
+                    <td data-label="Status" class="c"><span class="chip <?= $chip_class ?>"><?= $chip_text ?></span></td>
+                    <td data-label="" class="col-info c">
                       <button type="button" class="btn-detail" data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="bukaDetail(this)">Detail</button>
                     </td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
-                <tr>
-                  <td colspan="7" class="empty-state">Tidak ada peminjaman aktif.</td>
+                <tr class="row-kosong">
+                  <td colspan="7" class="empty-state c">Tidak ada peminjaman aktif.</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -669,28 +781,62 @@ if ($filter_status !== '') {
       else init();
     })();
 
-    // ==========================================
-    // FUNGSI AUTO-HIDE NOTIFIKASI (BARU)
-    // ==========================================
-    document.addEventListener("DOMContentLoaded", function() {
-        // Mencari semua elemen dengan class alert-success atau alert-error
-        const alerts = document.querySelectorAll('.alert-success, .alert-error');
-        
-        alerts.forEach(function(alert) {
-            // Set waktu 3 detik (3000 milidetik) sebelum notifikasi mulai memudar
-            setTimeout(function() {
-                // Efek transisi halus (memudar dan sedikit naik)
-                alert.style.transition = "opacity 0.5s ease, transform 0.5s ease";
-                alert.style.opacity = "0";
-                alert.style.transform = "translateY(-10px)";
-                
-                // Menghapus elemen dari DOM setelah animasi selesai (0.5 detik kemudian)
-                setTimeout(function() {
-                    alert.remove(); 
-                }, 500); 
-                
-            }, 3000); // 3000 = 3 detik. Ubah angka ini jika ingin lebih lama/cepat.
+    // ---------- Urutkan Tabel (Sorting) ----------
+    (function () {
+      'use strict';
+      var tabel = document.getElementById('tblPeminjaman');
+      if (!tabel) return;
+      var tbody = tabel.querySelector('tbody');
+      var semuaTh = Array.prototype.slice.call(tabel.querySelectorAll('thead th'));
+      var ths = semuaTh.filter(function (th) { return th.classList.contains('sortable'); });
+
+      function barisData() {
+        return Array.prototype.slice.call(tbody.querySelectorAll('tr:not(.row-kosong)'));
+      }
+      function teks(el) { return (el ? el.textContent : '').replace(/\s+/g, ' ').trim(); }
+
+      function urutkan(th, arah) {
+        var idx = semuaTh.indexOf(th);
+        var tipe = th.dataset.type;
+        var rows = barisData();
+        rows.sort(function (a, b) {
+          var ca = a.children[idx], cb = b.children[idx], hasil;
+          if (tipe === 'num') {
+            var na = parseFloat(ca.dataset.v), nb = parseFloat(cb.dataset.v);
+            if (isNaN(na)) na = 0;
+            if (isNaN(nb)) nb = 0;
+            hasil = na - nb;
+            if (hasil === 0) hasil = teks(ca).localeCompare(teks(cb), 'id', { numeric: true, sensitivity: 'base' });
+          } else {
+            hasil = teks(ca).localeCompare(teks(cb), 'id', { numeric: true, sensitivity: 'base' });
+          }
+          return arah === 'ascending' ? hasil : -hasil;
         });
+        rows.forEach(function (r) { tbody.appendChild(r); });
+        ths.forEach(function (t) {
+          t.setAttribute('aria-sort', t === th ? arah : 'none');
+        });
+      }
+
+      ths.forEach(function (th) {
+        th.querySelector('.sort-btn').addEventListener('click', function () {
+          var arah = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+          urutkan(th, arah);
+        });
+      });
+    })();
+
+    // ---------- Auto-hide notifikasi ----------
+    document.addEventListener("DOMContentLoaded", function () {
+      const alerts = document.querySelectorAll('.alert-success, .alert-error');
+      alerts.forEach(function (alert) {
+        setTimeout(function () {
+          alert.style.transition = "opacity 0.5s ease, transform 0.5s ease";
+          alert.style.opacity = "0";
+          alert.style.transform = "translateY(-10px)";
+          setTimeout(function () { alert.remove(); }, 500);
+        }, 3000);
+      });
     });
   </script>
 </body>
