@@ -124,7 +124,7 @@ function formatWaktuTabel($dateString)
     return '-';
   $bln = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   $d = new DateTime($dateString);
-  return $d->format('j') . ' ' . $bln[(int) $d->format('n') - 1] . ' ' . $d->format('Y') . ' ' . $d->format('H.i') . ' WIB';
+  return $d->format('d') . ' ' . $bln[(int) $d->format('n') - 1] . ' ' . $d->format('Y') . ' ' . $d->format('H.i') . ' WIB';
 }
 
 // Format durasi (Kapital pada kata Jam)
@@ -216,6 +216,8 @@ if (isset($_GET['export'])) {
     $status_teks = cekTerlambat($row) ? 'Terlambat' : 'Tepat Waktu';
     echo "<tr><td class='text-center'>" . $no++ . "</td><td class='text-center text-bold'>&nbsp;" . htmlspecialchars($row['no_identitas']) . "</td><td>" . htmlspecialchars($row['nama']) . "</td><td class='text-center'>" . htmlspecialchars($row['kode_qr']) . "</td><td>" . htmlspecialchars($row['nama_shelter']) . "</td><td>" . formatTanggalWaktuIndo($row['waktu_mulai']) . "</td><td>" . formatTanggalWaktuIndo($row['waktu_kembali']) . "</td><td class='text-center'>" . $status_teks . "</td></tr>";
   }
+  if (!$riwayat)
+    echo "<tr><td colspan='8' class='text-center'>Tidak ada data.</td></tr>";
   echo "</tbody></table></body></html>";
   exit;
 }
@@ -237,33 +239,89 @@ if (isset($_GET['export'])) {
   <link rel="stylesheet" href="../assets/css/custom.css">
 
   <style>
-    /* ---------- Header tabel yang bisa diurutkan ---------- */
-    .tbl th.sortable { padding: 0; }
-    .tbl th.sortable .sort-btn {
-      display: inline-flex;
+    /* ---------- Tabel riwayat: lebar kolom terkunci & sejajar (desktop) ---------- */
+    @media (min-width: 769px) {
+      #tblRiwayat {
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: collapse;
+      }
+      #tblRiwayat th,
+      #tblRiwayat td {
+        padding: 14px 16px !important;
+        text-align: left !important;
+        vertical-align: middle;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #tblRiwayat .c { text-align: center !important; }
+    }
+
+    /* ---------- Header yang bisa diurutkan: padding sama dengan sel isi ---------- */
+    #tblRiwayat th.sortable { padding: 0 !important; }
+    #tblRiwayat th.sortable .sort-btn {
+      display: flex;
       align-items: center;
+      justify-content: flex-start;
       gap: 6px;
       width: 100%;
-      padding: 12px 14px;
+      padding: 14px 16px;
       border: none;
       background: transparent;
       font: inherit;
       color: inherit;
-      text-align: left;
       cursor: pointer;
       white-space: nowrap;
     }
-    .tbl th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
-    .tbl th.sortable .sort-ico {
+    #tblRiwayat th.c .sort-btn { justify-content: center; }
+    #tblRiwayat th.sortable .sort-btn:hover { color: var(--gw-accent, #3b2fa6); }
+    #tblRiwayat th.sortable .sort-btn:focus-visible {
+      outline: 2px solid var(--gw-accent, #3b2fa6);
+      outline-offset: -2px;
+      border-radius: 6px;
+    }
+    #tblRiwayat .sort-ico {
       width: 14px; height: 14px; flex: 0 0 auto;
       opacity: .55;
       transition: transform .2s ease, opacity .2s ease;
     }
-    .tbl th.sortable[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
-    .tbl th.sortable[aria-sort="ascending"] .sort-btn,
-    .tbl th.sortable[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
-    .tbl th.sortable[aria-sort="ascending"] .sort-ico,
-    .tbl th.sortable[aria-sort="descending"] .sort-ico { opacity: 1; }
+    #tblRiwayat th[aria-sort="ascending"] .sort-ico { transform: scaleY(-1); }
+    #tblRiwayat th[aria-sort="ascending"] .sort-btn,
+    #tblRiwayat th[aria-sort="descending"] .sort-btn { color: var(--gw-accent, #3b2fa6); font-weight: 700; }
+    #tblRiwayat th[aria-sort="ascending"] .sort-ico,
+    #tblRiwayat th[aria-sort="descending"] .sort-ico { opacity: 1; }
+
+    #tblRiwayat td.id { font-weight: 700; font-variant-numeric: tabular-nums; }
+    #tblRiwayat td.unit { font-weight: 600; }
+    #tblRiwayat td.waktu { font-variant-numeric: tabular-nums; }
+
+    /* Tombol Detail: ukuran tetap & teks pas di tengah */
+    #tblRiwayat td .btn-sm {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 30px;
+      padding: 0 16px;
+      line-height: 1;
+      vertical-align: middle;
+    }
+
+    /* ---------- Empty state mobile ---------- */
+    @media (max-width: 768px) {
+      .row-kosong td {
+        position: sticky !important;
+        left: 0 !important;
+        width: calc(100vw - 64px) !important;
+        max-width: 100% !important;
+        display: block !important;
+        text-align: center !important;
+        padding: 40px 20px !important;
+        white-space: normal !important;
+        border-bottom: none !important;
+        box-sizing: border-box !important;
+      }
+    }
   </style>
 </head>
 
@@ -446,25 +504,32 @@ if (isset($_GET['export'])) {
 
         <div class="table-wrap">
           <table class="tbl" id="tblRiwayat">
+            <colgroup>
+              <col style="width:16%">
+              <col style="width:23%">
+              <col style="width:10%">
+              <col style="width:20%">
+              <col style="width:20%">
+              <col style="width:11%">
+            </colgroup>
             <thead>
               <tr>
-                <!-- PENAMBAHAN IKON SORT PADA HEADER -->
                 <th class="sortable" data-type="text" aria-sort="none">
                   <button type="button" class="sort-btn">Nomor Identitas<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
                 <th class="sortable" data-type="text" aria-sort="none">
                   <button type="button" class="sort-btn">Nama<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
-                <th class="sortable" data-type="text" aria-sort="none">
+                <th class="sortable c" data-type="text" aria-sort="none">
                   <button type="button" class="sort-btn">Unit<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
-                <th class="sortable" data-type="num" aria-sort="none">
+                <th class="sortable c" data-type="num" aria-sort="none">
                   <button type="button" class="sort-btn">Waktu Mulai<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
-                <th class="sortable" data-type="num" aria-sort="none">
+                <th class="sortable c" data-type="num" aria-sort="none">
                   <button type="button" class="sort-btn">Waktu Kembali<svg class="sort-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
                 </th>
-                <th>Info</th>
+                <th class="c">Info</th>
               </tr>
             </thead>
             <tbody>
@@ -502,12 +567,12 @@ if (isset($_GET['export'])) {
                   ];
                   ?>
                   <tr>
-                    <td data-label="Nomor Identitas"><?= htmlspecialchars($row['no_identitas']) ?></td>
-                    <td data-label="Nama"><?= htmlspecialchars($row['nama']) ?></td>
-                    <td data-label="Unit"><?= htmlspecialchars($row['kode_qr']) ?></td>
-                    <td data-label="Waktu Mulai" data-v="<?= strtotime($row['waktu_mulai']) ?>"><?= formatWaktuTabel($row['waktu_mulai']) ?></td>
-                    <td data-label="Waktu Kembali" data-v="<?= strtotime($row['waktu_kembali']) ?>"><?= formatWaktuTabel($row['waktu_kembali']) ?></td>
-                    <td data-label="">
+                    <td class="id" data-label="Nomor Identitas"><?= htmlspecialchars($row['no_identitas']) ?></td>
+                    <td data-label="Nama" title="<?= htmlspecialchars($row['nama']) ?>"><?= htmlspecialchars($row['nama']) ?></td>
+                    <td class="unit c" data-label="Unit"><?= htmlspecialchars($row['kode_qr']) ?></td>
+                    <td class="waktu c" data-label="Waktu Mulai" data-v="<?= strtotime($row['waktu_mulai']) ?>"><?= formatWaktuTabel($row['waktu_mulai']) ?></td>
+                    <td class="waktu c" data-label="Waktu Kembali" data-v="<?= strtotime($row['waktu_kembali']) ?>"><?= formatWaktuTabel($row['waktu_kembali']) ?></td>
+                    <td class="c" data-label="">
                       <button type="button" class="btn-sm"
                         data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
                         onclick="bukaDetail(this)">Detail</button>
@@ -516,7 +581,7 @@ if (isset($_GET['export'])) {
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr class="row-kosong">
-                  <td colspan="6" data-label="" style="text-align: center; color: var(--muted); padding: 32px;">Tidak ada data
+                  <td colspan="6" class="c" data-label="" style="color: var(--muted); padding: 32px;">Tidak ada data
                     riwayat peminjaman ditemukan.</td>
                 </tr>
               <?php endif; ?>
@@ -577,7 +642,7 @@ if (isset($_GET['export'])) {
   <script src="../assets/js/common.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
   <script src="../assets/js/filter.js"></script>
-  
+
   <script>
     const formFilter = document.getElementById('filterForm');
 
