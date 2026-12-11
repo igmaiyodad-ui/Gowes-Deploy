@@ -2,13 +2,13 @@
 /* CUSTOM CSS: MODAL QR CODE & TAMBAH UNIT   */
 /* ========================================= */
 
-/* Grid untuk menampung QR */
+/* ---------- Grid QR (tampilan layar) ---------- */
 .qr-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
     gap: 15px;
     margin-top: 15px;
-    max-height: 60vh; /* Agar bisa di-scroll jika sepeda banyak */
+    max-height: 60vh;          /* bisa di-scroll jika unit banyak */
     overflow-y: auto;
     padding: 5px;
 }
@@ -19,7 +19,7 @@
     border-radius: 12px;
     padding: 15px 10px;
     text-align: center;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.02);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
 }
 
 .qr-card img {
@@ -40,7 +40,7 @@
     color: var(--muted);
 }
 
-/* Penanda unit yang baru ditambahkan */
+/* ---------- Penanda unit yang baru ditambahkan ---------- */
 .qr-card-new {
     border: 2px solid var(--primary);
     box-shadow: 0 4px 14px rgba(59, 47, 160, 0.25);
@@ -50,12 +50,12 @@
     background: #f1f0fd;
 }
 
-/* Pesan sukses / error */
+/* ---------- Pesan sukses / error ---------- */
 .flash {
     display: flex;
     align-items: center;
     gap: 12px;
-    margin: 22px 0 24px;          /* jarak dari judul & dari panel */
+    margin: 22px 0 24px;
     padding: 14px 16px;
     border-radius: 14px;
     font-size: 14px;
@@ -63,10 +63,29 @@
     border: 1px solid transparent;
     transition: opacity .3s ease, transform .3s ease;
 }
-.flash.hide { opacity: 0; transform: translateY(-6px); }
-.flash-icon { display: flex; flex-shrink: 0; }
-.flash-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.flash-text small { font-size: 12.5px; opacity: .85; }
+
+.flash.hide {
+    opacity: 0;
+    transform: translateY(-6px);
+}
+
+.flash-icon {
+    display: flex;
+    flex-shrink: 0;
+}
+
+.flash-text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.flash-text small {
+    font-size: 12.5px;
+    opacity: .85;
+}
+
 .flash-close {
     background: none;
     border: none;
@@ -77,14 +96,28 @@
     cursor: pointer;
     padding: 0 4px;
 }
-.flash-close:hover { opacity: 1; }
-.flash-success { background: #ecfaf1; color: #166534; border-color: #bfe8cf; }
-.flash-error   { background: #fdeeee; color: #991b1b; border-color: #f4c4c4; }
 
-/* Form di modal tambah unit */
+.flash-close:hover {
+    opacity: 1;
+}
+
+.flash-success {
+    background: #ecfaf1;
+    color: #166534;
+    border-color: #bfe8cf;
+}
+
+.flash-error {
+    background: #fdeeee;
+    color: #991b1b;
+    border-color: #f4c4c4;
+}
+
+/* ---------- Form di modal tambah / ubah unit ---------- */
 .form-group {
     margin-bottom: 14px;
 }
+
 .form-group label {
     display: block;
     font-size: 13px;
@@ -92,6 +125,7 @@
     color: #334155;
     margin-bottom: 6px;
 }
+
 .form-group input,
 .form-group select {
     width: 100%;
@@ -104,15 +138,23 @@
     background: #fff;
     color: #1e1b4b;
 }
+
 .form-group input[readonly] {
     background: #f8fafc;
     font-weight: 700;
     color: var(--primary);
 }
+
 .form-group input:focus,
 .form-group select:focus {
     outline: 2px solid var(--primary);
     outline-offset: 0;
+}
+
+.form-group select:disabled {
+    background: #f8fafc;
+    color: #94a3b8;
+    cursor: not-allowed;
 }
 
 .form-note {
@@ -121,45 +163,114 @@
     font-size: 12px;
     color: #9a3412;
 }
-.form-group select:disabled {
-    background: #f8fafc;
-    color: #94a3b8;
-    cursor: not-allowed;
-}
 
-/* CSS Khusus Print: Hanya cetak isi Modal QR */
+/* ========================================= */
+/* PRINT: hanya cetak QR, rapi di kertas A4  */
+/* ========================================= */
 @media print {
-    body * {
-        visibility: hidden; /* Sembunyikan semua elemen */
+    @page {
+        size: A4 portrait;
+        margin: 10mm;
     }
-    #qrModal, #qrModal * {
-        visibility: visible; /* Tampilkan hanya modal QR */
-    }
-    #qrModal {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 100%;
-        background: #fff;
-        display: block !important; /* Paksa tampil */
-    }
-    .modal-content-qr {
-        box-shadow: none !important;
-        border: none !important;
-        max-width: 100% !important;
-        width: 100% !important;
+
+    html,
+    body {
+        background: #fff !important;
+        margin: 0 !important;
         padding: 0 !important;
+        height: auto !important;
+        overflow: visible !important;
     }
-    .btn-cancel, .btn-print, .btn-close-modal {
-        display: none !important; /* Sembunyikan tombol saat print */
+
+    /* Sembunyikan semua selain modal QR
+       (display:none agar tidak menyisakan halaman kosong) */
+    .admin-shell,
+    #tambahModal,
+    #ubahModal,
+    #logoutModal,
+    .flash {
+        display: none !important;
     }
-    .qr-grid {
+
+    /* Modal QR menjadi halaman biasa, bukan pop-up */
+    #qrModal {
+        display: block !important;
+        position: static !important;
+        background: none !important;
+        backdrop-filter: none !important;
+        padding: 0 !important;
+        height: auto !important;
+    }
+
+    #qrModal .modal-content-qr {
+        max-width: none !important;
+        width: 100% !important;
         max-height: none !important;
         overflow: visible !important;
-        grid-template-columns: repeat(3, 1fr) !important; /* 3 kolom saat print */
-    }
-    .qr-card-new {
-        border: 1px solid #e2e8f0 !important;
         box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        transform: none !important;
+        animation: none !important;
+    }
+
+    #qrModal h2 {
+        font-size: 16pt !important;
+        margin: 0 0 2mm !important;
+    }
+
+    #qrModal p {
+        font-size: 9pt !important;
+        margin: 0 0 6mm !important;
+    }
+
+    /* Sembunyikan tombol Tutup & Cetak */
+    #qrModal .modal-actions {
+        display: none !important;
+    }
+
+    /* Grid 4 kolom dengan garis potong putus-putus */
+    .qr-grid {
+        display: grid !important;
+        grid-template-columns: repeat(4, 1fr) !important;
+        gap: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    .qr-card,
+    .qr-card-new {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        background: #fff !important;
+        border: 1px dashed #999 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        outline: none !important;
+        margin: 0 !important;
+        padding: 5mm 3mm !important;
+        text-align: center;
+    }
+
+    .qr-card img {
+        display: block;
+        width: 32mm !important;
+        height: 32mm !important;
+        margin: 0 auto 2mm !important;
+    }
+
+    .qr-title {
+        font-size: 13pt !important;
+        font-weight: 700;
+        color: #000 !important;
+    }
+
+    .qr-sub {
+        font-size: 9pt !important;
+        color: #444 !important;
     }
 }
