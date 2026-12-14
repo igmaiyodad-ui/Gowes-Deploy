@@ -100,7 +100,7 @@ $waktu_sekarang = date('H.i');
           color: white;
           border-color: var(--primary);
       }
-      /* Durasi yang melewati batas 15.30 WIB */
+      /* Dicoret hanya bila sudah pukul 15.30 WIB ke atas */
       .dur:disabled {
           background-color: #ececf0;
           color: #a8a8b8;
@@ -108,19 +108,17 @@ $waktu_sekarang = date('H.i');
           cursor: not-allowed;
           text-decoration: line-through;
       }
-      /* Tombol lanjut saat belum ada durasi yang bisa dipilih */
+      /* Tombol lanjut saat peminjaman sudah ditutup */
       #btn-lanjut:disabled {
           opacity: .5;
           cursor: not-allowed;
       }
-      /* Pesan batas waktu */
+      /* Kotak pesan (warna diatur oleh JavaScript) */
       .pesan-batas {
           display: none;
           margin: -8px 0 20px;
           padding: 10px 14px;
           border-radius: 12px;
-          background: #ffebee;
-          color: #c62828;
           font-size: 13px;
           line-height: 1.5;
       }
@@ -143,7 +141,7 @@ $waktu_sekarang = date('H.i');
     </nav>
     <div class="who">
       <span><?= htmlspecialchars($nama_user) ?></span>
-      <span class="avatar-sm"><?= $inisial ?></span>
+      <span class="avatar-sm"><?= htmlspecialchars($inisial) ?></span>
     </div>
   </header>
 
@@ -160,19 +158,17 @@ $waktu_sekarang = date('H.i');
 
       <form action="konfirmasi.php" method="POST" id="formPeminjaman">
           <input type="hidden" name="id_sepeda" value="<?= (int)$sepeda['id_sepeda'] ?>">
-          <!-- Diisi oleh JavaScript sesuai durasi yang masih valid; kosong bila tidak ada -->
+          <!-- Diisi oleh JavaScript; kosong bila peminjaman sudah ditutup -->
           <input type="hidden" name="durasi_pinjam" id="input-durasi" value="">
 
-          <!-- Tombol Durasi (otomatis nonaktif bila batas pengembalian melewati 15.30 WIB) -->
+          <!-- Tombol Durasi (nonaktif hanya bila sudah pukul 15.30 WIB ke atas) -->
           <div class="durations" id="pilih-durasi" role="group" aria-label="Durasi peminjaman">
             <button type="button" class="dur" data-durasi="1">1 jam</button>
             <button type="button" class="dur" data-durasi="2">2 jam</button>
             <button type="button" class="dur" data-durasi="3">3 jam</button>
           </div>
 
-          <p class="pesan-batas" id="pesan-batas" role="alert">
-            Durasi tidak tersedia karena batas pengembalian akan melewati pukul 15.30 WIB. Silakan pinjam kembali pada jam operasional berikutnya.
-          </p>
+          <p class="pesan-batas" id="pesan-batas" role="status"></p>
 
           <!-- Card Detail -->
           <section class="card">
@@ -194,10 +190,10 @@ $waktu_sekarang = date('H.i');
   </main>
 
   <script src="../assets/js/common.js"></script>
-  
+
   <script>
       document.addEventListener("DOMContentLoaded", function() {
-          const BATAS_MENIT = 15 * 60 + 30; // 15.30 WIB dalam menit sejak 00.00
+          const BATAS_MENIT = 15 * 60 + 30; // 15.30 WIB
 
           const form          = document.getElementById('formPeminjaman');
           const buttons       = document.querySelectorAll('.dur');
@@ -207,7 +203,6 @@ $waktu_sekarang = date('H.i');
           const btnLanjut     = document.getElementById('btn-lanjut');
           const pesanBatas    = document.getElementById('pesan-batas');
 
-          // Ambil jam & menit WIB sebagai angka (aman dari perbedaan format pemisah jam)
           const fmtWIB = new Intl.DateTimeFormat('en-GB', {
               timeZone: 'Asia/Jakarta',
               hour: '2-digit',
@@ -221,40 +216,47 @@ $waktu_sekarang = date('H.i');
               return jam * 60 + menit;
           }
           function teksJam(totalMenit) {
-              const m = ((totalMenit % 1440) + 1440) % 1440;
-              return String(Math.floor(m / 60)).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0') + ' WIB';
+              return String(Math.floor(totalMenit / 60)).padStart(2, '0') + '.' +
+                     String(totalMenit % 60).padStart(2, '0') + ' WIB';
           }
 
-          // Cek ulang durasi mana yang masih boleh dipilih
           function perbarui() {
               const sekarang = menitWIB(new Date());
+              const buka     = sekarang < BATAS_MENIT; // nonaktif hanya jika sudah 15.30 ke atas
               waktuMulaiTxt.textContent = teksJam(sekarang);
 
-              // Nonaktifkan durasi yang batas pengembaliannya melewati 15.30 WIB
-              const valid = [];
               buttons.forEach(btn => {
-                  const d  = parseInt(btn.dataset.durasi, 10);
-                  const ok = sekarang + d * 60 <= BATAS_MENIT;
-                  btn.disabled = !ok;
-                  btn.setAttribute('aria-disabled', String(!ok));
-                  if (ok) valid.push(d);
+                  btn.disabled = !buka;
+                  btn.setAttribute('aria-disabled', String(!buka));
               });
 
-              // Pertahankan pilihan saat ini bila masih valid; kalau tidak, pakai durasi valid terkecil
-              let dipilih = parseInt(inputDurasi.value, 10) || 0;
-              if (!valid.includes(dipilih)) dipilih = valid.length ? valid[0] : 0;
-
+              // Default 1 jam, pilihan pengguna dipertahankan
+              const dipilih = buka ? (parseInt(inputDurasi.value, 10) || 1) : 0;
               inputDurasi.value = dipilih || '';
               buttons.forEach(b => b.classList.toggle('active', parseInt(b.dataset.durasi, 10) === dipilih));
 
-              batasText.textContent = dipilih ? teksJam(sekarang + dipilih * 60) : '--.-- WIB';
-
-              // Tidak ada durasi yang valid: tombol lanjut mati dan pesan tampil
+              // Batas pengembalian dipotong di 15.30
+              const selesai   = sekarang + dipilih * 60;
+              const terpotong = buka && selesai > BATAS_MENIT;
+              batasText.textContent = dipilih ? teksJam(Math.min(selesai, BATAS_MENIT)) : '--.-- WIB';
               btnLanjut.disabled = !dipilih;
-              pesanBatas.style.display = dipilih ? 'none' : 'block';
+
+              // Satu kotak pesan: kuning = disesuaikan, merah = sudah tutup
+              let pesan = '';
+              if (!buka) {
+                  pesan = 'Peminjaman sudah ditutup karena telah melewati pukul 15.30 WIB. Silakan pinjam kembali pada jam operasional berikutnya.';
+                  pesanBatas.style.background = '#ffebee';
+                  pesanBatas.style.color = '#c62828';
+              } else if (terpotong) {
+                  pesan = 'Batas pengembalian disesuaikan menjadi pukul 15.30 WIB.';
+                  pesanBatas.style.background = '#fff8e1';
+                  pesanBatas.style.color = '#8a5300';
+              }
+              // Teks diganti hanya bila berubah, agar tidak dibacakan berulang tiap detik
+              if (pesanBatas.textContent !== pesan) pesanBatas.textContent = pesan;
+              pesanBatas.style.display = pesan ? 'block' : 'none';
           }
 
-          // Pilih durasi
           buttons.forEach(btn => {
               btn.addEventListener('click', function() {
                   if (this.disabled) return;
@@ -263,14 +265,13 @@ $waktu_sekarang = date('H.i');
               });
           });
 
-          // Pengaman: jangan kirim form kalau belum ada durasi valid
           form.addEventListener('submit', function(e) {
               perbarui();
               if (!inputDurasi.value) e.preventDefault();
           });
 
           perbarui();
-          setInterval(perbarui, 1000); // jam berjalan, status tombol ikut diperbarui
+          setInterval(perbarui, 1000);
       });
   </script>
 

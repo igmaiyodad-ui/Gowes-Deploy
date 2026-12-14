@@ -40,15 +40,19 @@ try {
   $stmt_sanksi->execute([':id' => $id_peminjam]);
   $is_suspen = $stmt_sanksi->fetchColumn() > 0;
 
-  $jam_sekarang = date('H:i');
+  $sekarang = time();
+  $jam_tutup = strtotime('15:30');
   $hari_sekarang = date('N');
   $is_hari_kerja = ($hari_sekarang >= 1 && $hari_sekarang <= 5);
-  $is_jam_kerja = ($jam_sekarang >= '08:00' && $jam_sekarang <= '15:30');
+  $is_jam_kerja = (date('H:i', $sekarang) >= '08:00' && $sekarang < $jam_tutup);
   $is_operasional = ($is_hari_kerja && $is_jam_kerja);
 
-  $waktu_selesai = date('H:i', strtotime("+$durasi hours"));
-  $is_durasi_valid = ($waktu_selesai <= '15:30');
-  
+  // Durasi 1-3 jam selalu boleh; batas pengembalian dipotong di 15.30
+  $is_durasi_valid = ($durasi >= 1 && $durasi <= 3);
+  $batas_penuh = $sekarang + ($durasi * 3600);
+  $batas_kembali = min($batas_penuh, $jam_tutup);
+  $is_dipotong = ($batas_penuh > $jam_tutup);
+
   // Variabel ini sekarang sudah siap sebelum dipakai di blok POST di bawah
   $is_all_valid = (!$is_suspen && $is_operasional && $is_durasi_valid);
 
@@ -61,7 +65,7 @@ try {
 // ==========================================
 if (isset($_POST['action']) && $_POST['action'] === 'confirm') {
   // Pengecekan sekarang berjalan dengan benar karena variabel sudah ada
-  if (!$is_all_valid || $durasi < 1 || $durasi > 8) {
+  if (!$is_all_valid) {
     echo "<script>alert('Syarat peminjaman tidak terpenuhi.'); window.location.href='scan.php';</script>";
     exit;
   }
@@ -84,7 +88,7 @@ if (isset($_POST['action']) && $_POST['action'] === 'confirm') {
     }
 
     // 2. Catat pengajuan peminjaman.
-    $waktu_sekarang = date('Y-m-d H:i:s');
+    $waktu_sekarang = date('Y-m-d H:i:s', $sekarang);
 
     $sql_insert = "INSERT INTO peminjaman (id_peminjam, id_shelter, id_sepeda, waktu_mulai, durasi_pinjam, status_peminjaman)
                        VALUES (:id_peminjam, :id_shelter, :id_sepeda, :waktu_mulai, :durasi, :status)";
@@ -173,7 +177,7 @@ if (isset($_POST['action']) && $_POST['action'] === 'confirm') {
     </nav>
     <div class="who">
       <span><?= htmlspecialchars($nama_user) ?></span>
-      <span class="avatar-sm"><?= $inisial ?></span>
+      <span class="avatar-sm"><?= htmlspecialchars($inisial) ?></span>
     </div>
   </header>
 
@@ -206,7 +210,7 @@ if (isset($_POST['action']) && $_POST['action'] === 'confirm') {
             <?php endif; ?>
           </div>
           <div class="check">
-            <span>Durasi <?= $durasi ?> jam, tidak melewati 15.30 WIB</span>
+            <span>Durasi <?= $durasi ?> jam (maksimal 3 jam)</span>
             <?php if (!$is_durasi_valid): ?>
               <span class="chip chip-bad">Gagal</span>
             <?php else: ?>
@@ -227,8 +231,18 @@ if (isset($_POST['action']) && $_POST['action'] === 'confirm') {
             <span class="k">Durasi</span>
             <span class="v"><?= $durasi ?> jam</span>
           </div>
+          <div class="row">
+            <span class="k">Batas pengembalian</span>
+            <span class="v"><?= $is_operasional ? date('H.i', $batas_kembali) . ' WIB' : '-' ?></span>
+          </div>
         </div>
       </section>
+
+      <?php if ($is_operasional && $is_dipotong): ?>
+        <p style="margin: 0 0 20px; padding: 10px 14px; border-radius: 12px; background: #fff8e1; color: #8a5300; font-size: 13px;">
+          Batas pengembalian disesuaikan menjadi pukul 15.30 WIB.
+        </p>
+      <?php endif; ?>
 
       <form action="" method="POST">
         <input type="hidden" name="id_sepeda" value="<?= $id_sepeda ?>">
