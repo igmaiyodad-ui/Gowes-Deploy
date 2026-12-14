@@ -811,3 +811,117 @@ body.admin.fx-open .sidebar {
     border-radius: 20px 20px 0 0;
   }
 }
+
+/* ==========================================
+10. AKSI TABEL PEMINJAMAN: TOMBOL MENYAMPING
+   ========================================== */
+.tbl-clean td .actions {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  gap: 8px;
+}
+.tbl-clean td .actions form {
+  margin: 0;
+  display: inline-flex;
+}
+.tbl-clean td .actions .btn-action {
+  white-space: nowrap;
+}
+
+/* ==========================================
+11. DETAIL PEMINJAMAN: ISI DI TENGAH
+   ========================================== */
+#detailModal .dm-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, max-content);
+  justify-content: center;
+  column-gap: 28px;
+  row-gap: 8px;
+}
+#detailModal .dm-row {
+  display: contents; /* label & nilai ikut kolom grid di .dm-list */
+}
+#detailModal .dm-row span:first-child,
+#detailModal .dm-row span:last-child {
+  text-align: left;
+}
+@media (max-width: 420px) {
+  #detailModal .dm-list { column-gap: 16px; }
+}
+/* ==========================================
+12. MODAL QR (unit.php): RAPI DAN CENTER
+   Dibungkus @media screen agar tidak mengubah hasil cetak
+   ========================================== */
+@media screen {
+  #qrModal .modal-content-qr {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    max-height: calc(100vh - 32px);
+    padding: 32px 24px 24px;
+    overflow: hidden;
+  }
+
+  #qrModal .qr-grid {
+    display: flex !important;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: flex-start;
+    gap: 16px;
+    box-sizing: border-box;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 4px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
+  }
+
+  #qrModal .qr-card {
+    box-sizing: border-box;
+    flex: 0 0 calc((100% - 64px) / 5);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0;
+    padding: 14px 10px;
+    text-align: center;
+  }
+
+  #qrModal .qr-card img {
+    display: block;
+    width: 100%;
+    max-width: 110px;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    margin: 0 auto 10px;
+  }
+
+  #qrModal .qr-title,
+  #qrModal .qr-sub {
+    width: 100%;
+    text-align: center;
+  }
+
+  #qrModal .modal-actions {
+    flex-shrink: 0;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0 14px;
+  }
+}
+
+@media screen and (max-width: 700px) {
+  #qrModal .qr-card { flex-basis: calc((100% - 32px) / 3); }
+}
+
+@media screen and (max-width: 480px) {
+  #qrModal .modal-content-qr { padding: 24px 12px 16px; }
+  #qrModal .qr-card { flex-basis: calc((100% - 16px) / 2); }
+  #qrModal .modal-actions button { flex: 0 0 auto; width: 100%; }
+}
