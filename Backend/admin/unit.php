@@ -265,6 +265,12 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
             margin: 0 !important;
             border: none !important;
             background: transparent !important;
+            transition: background-color 0.2s ease;
+        }
+
+        /* Menambahkan efek hover agar tabel padat tidak membosankan */
+        .table-responsive .tbl tbody tr:hover {
+            background-color: #f8fafc !important;
         }
 
         .table-responsive .tbl th,
@@ -272,8 +278,18 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname(dirname($_SER
             display: table-cell !important;
             text-align: left !important;
             white-space: nowrap !important;
-            padding: 12px 14px !important;
+            /* MENGUBAH PADDING: Dari 12px menjadi 10px agar lebih rapat (tidak social distancing) */
+            padding: 10px 14px !important;
+            vertical-align: middle !important; /* Teks dan badge sejajar tengah */
             border-bottom: 1px solid #ecebf4 !important;
+            line-height: 1.4 !important;
+        }
+
+        /* Memperkecil ukuran label/chip di dalam tabel ini saja */
+        .table-responsive .tbl .chip {
+            padding: 4px 10px !important;
+            font-size: 12px !important;
+            line-height: 1.2 !important;
         }
 
         /* Sembunyikan elemen label yang dibuat otomatis oleh css card-mode */
