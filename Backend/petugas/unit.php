@@ -26,7 +26,7 @@ if (!function_exists('labelKondisi')) {
 }
 
 // ==========================================
-// FILTER DARI DASHBOARD (?status= dan ?shelter=)
+// FILTER (?status= dan ?shelter=)
 // ==========================================
 $status_diizinkan = [
     'Tersedia'       => 'Unit Tersedia',
@@ -36,7 +36,25 @@ $status_diizinkan = [
 ];
 $status_req   = $_GET['status'] ?? '';
 $status_aktif = isset($status_diizinkan[$status_req]) ? $status_req : '';
-$shelter_req  = isset($_GET['shelter']) ? (int) $_GET['shelter'] : 0;
+
+// Default: shelter milik petugas. Shelter lain hanya bisa dilihat
+// lewat link dari dashboard (?shelter=ID), dan itu mode lihat saja.
+$shelter_req        = isset($_GET['shelter']) ? (int) $_GET['shelter'] : 0;
+$id_shelter_tampil  = $id_shelter_petugas;
+$lihat_shelter_lain = false;
+
+if ($shelter_req > 0 && $shelter_req !== $id_shelter_petugas) {
+    $cek = $pdo->prepare("SELECT 1 FROM shelter WHERE id_shelter = ?");
+    $cek->execute([$shelter_req]);
+    if ($cek->fetchColumn()) {
+        $id_shelter_tampil  = $shelter_req;
+        $lihat_shelter_lain = true;
+    }
+}
+
+$q = $pdo->prepare("SELECT nama_shelter FROM shelter WHERE id_shelter = ?");
+$q->execute([$id_shelter_tampil]);
+$nama_shelter_filter = (string) $q->fetchColumn();
 
 try {
     $sql = "SELECT s.id_sepeda, s.kode_qr, s.id_shelter, sh.nama_shelter,
@@ -58,27 +76,17 @@ try {
                 ORDER BY lk.tgl_lapor DESC, lk.id_laporankondisi DESC
                 LIMIT 1
             ) lt ON true
-            ORDER BY s.id_shelter ASC, s.id_sepeda ASC";
-    $units = $pdo->query($sql)->fetchAll();
+            WHERE s.id_shelter = :sid
+            ORDER BY s.id_sepeda ASC";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute(['sid' => $id_shelter_tampil]);
+    $units = $stmt->fetchAll();
 } catch (PDOException $e) {
     die("Error mengambil data unit: " . $e->getMessage());
 }
 
-// Nama shelter untuk banner (dari data yang sudah diambil)
-$nama_shelter_filter = '';
-if ($shelter_req > 0) {
-    foreach ($units as $u) {
-        if ((int) $u['id_shelter'] === $shelter_req) {
-            $nama_shelter_filter = $u['nama_shelter'];
-            break;
-        }
-    }
-    if ($nama_shelter_filter === '') $shelter_req = 0;
-}
-
-// Penyaringan di PHP, memakai status_tampil (sama dengan yang tampil di tabel)
-$units = array_values(array_filter($units, function ($u) use ($shelter_req, $status_aktif) {
-    if ($shelter_req > 0 && (int) $u['id_shelter'] !== $shelter_req) return false;
+// Penyaringan status di PHP, memakai status_tampil (sama dengan yang tampil di tabel)
+$units = array_values(array_filter($units, function ($u) use ($status_aktif) {
     $st = $u['status_tampil'];
     if ($status_aktif === 'tidak-tersedia') return $st !== 'Tersedia';
     if ($status_aktif !== '') return $st === $status_aktif;
@@ -86,8 +94,8 @@ $units = array_values(array_filter($units, function ($u) use ($shelter_req, $sta
 }));
 
 $filter_teks = [];
-if ($status_aktif !== '')        $filter_teks[] = $status_diizinkan[$status_aktif];
-if ($nama_shelter_filter !== '') $filter_teks[] = $nama_shelter_filter;
+if ($status_aktif !== '') $filter_teks[] = $status_diizinkan[$status_aktif];
+if ($lihat_shelter_lain)  $filter_teks[] = $nama_shelter_filter . ' (hanya lihat)';
 $ada_filter = count($filter_teks) > 0;
 ?>
 <!doctype html>
@@ -390,7 +398,7 @@ $ada_filter = count($filter_teks) > 0;
 
     <main class="main">
       <header class="topbar-a">
-        <div><h1>Unit Go-bike</h1><p>Kelola data unit dan status ketersediaan</p></div>
+        <div><h1>Unit Go-bike</h1><p>Kelola data unit dan status ketersediaan · <?= htmlspecialchars($nama_shelter_filter) ?></p></div>
         <span class="pill">Petugas - Satpam</span>
       </header>
 
@@ -401,7 +409,7 @@ $ada_filter = count($filter_teks) > 0;
               Menampilkan: <b><?= htmlspecialchars(implode(' · ', $filter_teks)) ?></b>
               (<span id="bannerCount"><?= count($units) ?></span> unit)
             </span>
-            <a href="unit.php">Tampilkan semua unit</a>
+            <a href="unit.php">Kembali ke unit shelter saya</a>
           </div>
         <?php endif; ?>
 
@@ -560,7 +568,7 @@ $ada_filter = count($filter_teks) > 0;
       }
     });
 
-    // Pencarian & Filter Real-time (di atas data yang sudah difilter dari dashboard)
+    // Pencarian & Filter Real-time (di atas data yang sudah difilter dari server)
     const searchUnit = document.getElementById('searchUnit');
     const btnClearSearch = document.getElementById('btnClearSearch');
     const filterStatus = document.getElementById('filterStatus');
