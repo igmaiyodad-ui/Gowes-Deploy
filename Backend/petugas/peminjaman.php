@@ -1,7 +1,8 @@
 <?php
 session_start();
+date_default_timezone_set('Asia/Jakarta');
 
-if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'petugas')) {
+if (!isset($_SESSION['role']) || !in_array($_SESSION['role'], ['admin', 'petugas'], true)) {
   header("Location: ../auth/login.php");
   exit;
 }
@@ -9,7 +10,7 @@ if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && $_SESSION['ro
 require_once '../config/koneksi.php';
 
 $is_admin = ($_SESSION['role'] === 'admin');
-$id_shelter_petugas = isset($_SESSION['id_shelter']) ? (int) $_SESSION['id_shelter'] : 0;
+$id_shelter_petugas = (int) ($_SESSION['id_shelter'] ?? 0);
 
 function notif_redirect(string $pesan, string $tujuan = 'peminjaman.php'): void
 {
@@ -17,9 +18,14 @@ function notif_redirect(string $pesan, string $tujuan = 'peminjaman.php'): void
   exit;
 }
 
+// Batas kembali = mulai + durasi, paling lambat 15.30 di hari yang sama
+function hitungBatas(int $mulai, int $durasi): int
+{
+  return min($mulai + $durasi * 3600, strtotime(date('Y-m-d', $mulai) . ' 15:30'));
+}
+
 if (!$is_admin && $id_shelter_petugas === 0) {
-  echo "<script>alert('Akun petugas Anda belum ditugaskan ke shelter manapun.'); window.location='../auth/login.php?logout=true';</script>";
-  exit;
+  notif_redirect('Akun petugas Anda belum ditugaskan ke shelter manapun.', '../auth/login.php?logout=true');
 }
 
 // ==========================================
@@ -34,7 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_pinjam']))
 
   try {
     $cek = $pdo->prepare("SELECT s.id_shelter, s.id_sepeda, p.durasi_pinjam, p.status_peminjaman
-                          FROM peminjaman p JOIN sepeda s ON p.id_sepeda = s.id_sepeda
+                          FROM peminjaman p
+                          JOIN sepeda s ON p.id_sepeda = s.id_sepeda
                           WHERE p.id_peminjaman = :id");
     $cek->execute(['id' => $id_peminjaman]);
     $d = $cek->fetch();
@@ -42,20 +49,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_pinjam']))
     if (!$d || (int) $d['id_shelter'] !== $id_shelter_petugas) {
       notif_redirect('Akses Ditolak.');
     }
-
     if ($d['status_peminjaman'] !== 'Menunggu') {
       notif_redirect('Peminjaman ini sudah diproses.');
     }
 
     $mulai = time();
-    $batas = $mulai + ((int) $d['durasi_pinjam'] * 3600);
+    if ($mulai >= strtotime('15:30')) {
+      notif_redirect('Sudah lewat pukul 15.30, peminjaman tidak bisa dikonfirmasi.');
+    }
+    $batas = hitungBatas($mulai, (int) $d['durasi_pinjam']);
 
     $pdo->beginTransaction();
 
     $stmt = $pdo->prepare("UPDATE peminjaman
-                           SET status_peminjaman = 'Dipinjam',
-                               waktu_mulai = :mulai,
-                               batas_kembali = :batas
+                           SET status_peminjaman = 'Dipinjam', waktu_mulai = :mulai, batas_kembali = :batas
                            WHERE id_peminjaman = :id AND status_peminjaman = 'Menunggu'");
     $stmt->execute([
       'mulai' => date('Y-m-d H:i:s', $mulai),
@@ -84,64 +91,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_pinjam']))
 // ==========================================
 // FILTER + AMBIL DATA PEMINJAMAN
 // ==========================================
-$search      = isset($_GET['search']) ? trim($_GET['search']) : (isset($_GET['cari']) ? trim($_GET['cari']) : '');
-$filter_unit = isset($_GET['unit']) ? trim($_GET['unit']) : '';
-
 function parseRentang(string $v): string
 {
   return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $v) ? $v : '';
 }
 
-$dari   = parseRentang(isset($_GET['dari']) ? trim($_GET['dari']) : '');
-$sampai = parseRentang(isset($_GET['sampai']) ? trim($_GET['sampai']) : '');
+$search      = trim($_GET['search'] ?? $_GET['cari'] ?? '');
+$filter_unit = trim($_GET['unit'] ?? '');
+$dari        = parseRentang(trim($_GET['dari'] ?? ''));
+$sampai      = parseRentang(trim($_GET['sampai'] ?? ''));
 
-function ambilDataPeminjaman(PDO $pdo, string $status_target, bool $is_admin, int $id_shelter_petugas, string $search, string $filter_unit, string $dari, string $sampai): array
-{
-  $where_clauses = [
-    "p.waktu_kembali IS NULL",
-    "p.status_peminjaman = :status_target",
-  ];
-  $params = ['status_target' => $status_target];
+$where  = ["p.waktu_kembali IS NULL", "p.status_peminjaman = 'Menunggu'"];
+$params = [];
 
-  if (!$is_admin) {
-    $where_clauses[] = "s.id_shelter = :id_shelter";
-    $params['id_shelter'] = $id_shelter_petugas;
-  }
-  if ($search !== '') {
-    $where_clauses[] = "(pm.no_identitas ILIKE :search OR pm.nama ILIKE :search OR s.kode_qr ILIKE :search)";
-    $params['search'] = "%$search%";
-  }
-  if ($filter_unit !== '') {
-    $where_clauses[] = "s.kode_qr = :unit";
-    $params['unit'] = $filter_unit;
-  }
-  if ($dari !== '') {
-    $where_clauses[] = "p.waktu_mulai >= :dari";
-    $params['dari'] = str_replace('T', ' ', $dari) . ':00';
-  }
-  if ($sampai !== '') {
-    $dt = new DateTime(str_replace('T', ' ', $sampai));
-    $dt->modify('+1 minute');
-    $where_clauses[] = "p.waktu_mulai < :sampai";
-    $params['sampai'] = $dt->format('Y-m-d H:i:s');
-  }
-
-  $where_sql = implode(" AND ", $where_clauses);
-  $sql = "SELECT p.id_peminjaman, p.waktu_mulai, p.batas_kembali, p.durasi_pinjam,
-                 pm.no_identitas, pm.nama, pm.no_telp, pm.jurusan, s.kode_qr, sh.nama_shelter
-          FROM peminjaman p
-          JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
-          JOIN sepeda s ON p.id_sepeda = s.id_sepeda
-          JOIN shelter sh ON s.id_shelter = sh.id_shelter
-          WHERE $where_sql
-          ORDER BY p.waktu_mulai DESC";
-
-  $stmt = $pdo->prepare($sql);
-  $stmt->execute($params);
-  return $stmt->fetchAll();
+if (!$is_admin) {
+  $where[] = "s.id_shelter = :id_shelter";
+  $params['id_shelter'] = $id_shelter_petugas;
+}
+if ($search !== '') {
+  $where[] = "(pm.no_identitas ILIKE :search OR pm.nama ILIKE :search OR s.kode_qr ILIKE :search)";
+  $params['search'] = "%$search%";
+}
+if ($filter_unit !== '') {
+  $where[] = "s.kode_qr = :unit";
+  $params['unit'] = $filter_unit;
+}
+if ($dari !== '') {
+  $where[] = "p.waktu_mulai >= :dari";
+  $params['dari'] = str_replace('T', ' ', $dari) . ':00';
+}
+if ($sampai !== '') {
+  $where[] = "p.waktu_mulai < :sampai";
+  $params['sampai'] = (new DateTime($sampai))->modify('+1 minute')->format('Y-m-d H:i:s');
 }
 
-$peminjaman_menunggu = ambilDataPeminjaman($pdo, 'Menunggu', $is_admin, $id_shelter_petugas, $search, $filter_unit, $dari, $sampai);
+$stmt = $pdo->prepare("SELECT p.id_peminjaman, p.waktu_mulai, p.batas_kembali, p.durasi_pinjam,
+                              pm.no_identitas, pm.nama, pm.no_telp, pm.jurusan, s.kode_qr, sh.nama_shelter
+                       FROM peminjaman p
+                       JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
+                       JOIN sepeda s ON p.id_sepeda = s.id_sepeda
+                       JOIN shelter sh ON s.id_shelter = sh.id_shelter
+                       WHERE " . implode(' AND ', $where) . "
+                       ORDER BY p.waktu_mulai DESC");
+$stmt->execute($params);
+$peminjaman_menunggu = $stmt->fetchAll();
 
 // Daftar unit untuk filter
 if ($is_admin) {
@@ -167,12 +160,18 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
   <link rel="stylesheet" href="../assets/css/panel.css">
   <link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/custom.css">
+  <style>
+    /* Tombol aksi menyamping */
+    #tblMenunggu td .actions { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center; gap: 8px; }
+    #tblMenunggu td .actions form { display: inline-flex; margin: 0; }
+    #tblMenunggu td .actions .btn-action { width: auto !important; flex: 0 0 auto; margin: 0; white-space: nowrap; }
+  </style>
 </head>
 
 <body class="admin" data-peran="petugas">
   <div class="admin-shell">
 
-    <!-- ===== SIDEBAR ===== -->
+    <!-- SIDEBAR -->
     <aside class="sidebar">
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Buka atau tutup menu">
       <div class="sidebar-header">
@@ -180,9 +179,7 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
           <a class="logo" href="dashboard.php"><img src="../img/logo-white.png" alt="GOWES"></a>
           <div class="role">Petugas / Satpam</div>
         </div>
-        <label class="hamburger" for="nav-toggle" aria-label="Buka menu">
-          <span></span><span></span><span></span>
-        </label>
+        <label class="hamburger" for="nav-toggle" aria-label="Buka menu"><span></span><span></span><span></span></label>
       </div>
       <nav class="menu" aria-label="Menu Petugas / Satpam">
         <a href="dashboard.php">Dashboard</a>
@@ -195,7 +192,7 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
       <a class="menu-logout" href="javascript:void(0);" onclick="openLogoutModal()">Keluar</a>
     </aside>
 
-    <!-- ===== KONTEN UTAMA ===== -->
+    <!-- KONTEN UTAMA -->
     <main class="main">
       <header class="topbar-a">
         <div>
@@ -205,7 +202,7 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
         <span class="pill"><?= $is_admin ? 'Admin' : 'Petugas - Satpam' ?></span>
       </header>
 
-      <!-- ===== PANEL 1: PENCARIAN & FILTER (tanpa tabel) ===== -->
+      <!-- PENCARIAN & FILTER -->
       <section class="panel panel-verifikasi">
         <div class="panel-head">
           <h2>Verifikasi Bukti</h2>
@@ -216,26 +213,18 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
               <input type="hidden" name="sampai" id="sampaiInput" value="<?= htmlspecialchars($sampai) ?>">
 
               <label class="tool-search-rect">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="none"
-                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
-                  aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
                   <circle cx="9" cy="9" r="5.5" />
                   <path d="m13.2 13.2 3.6 3.6" />
                 </svg>
-                <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama"
-                  aria-label="Cari NIM atau Nama" value="<?= htmlspecialchars($search) ?>">
+                <input id="cari" name="search" type="search" placeholder="Cari NIM / Nama" aria-label="Cari NIM atau Nama" value="<?= htmlspecialchars($search) ?>">
               </label>
               <button type="submit" hidden tabindex="-1" aria-hidden="true"></button>
 
-              <!-- FILTER -->
               <div class="fx-wrap" id="fxWrap">
-                <button type="button" class="btn-sm solid filter-btn rect" id="fxBtn" aria-expanded="false"
-                  aria-controls="fxPanel">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
-                    stroke-linejoin="round">
-                    <line x1="4" y1="6" x2="20" y2="6" />
-                    <line x1="7" y1="12" x2="17" y2="12" />
-                    <line x1="10" y1="18" x2="14" y2="18" />
+                <button type="button" class="btn-sm solid filter-btn rect" id="fxBtn" aria-expanded="false" aria-controls="fxPanel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <path d="M4 6h16M7 12h10M10 18h4" />
                   </svg>
                   Filter <span class="fp-badge" id="fxBadge" hidden>0</span>
                 </button>
@@ -302,16 +291,14 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
             </form>
           </div>
         </div>
-
         <div class="fx-aktif" id="fxAktif" hidden></div>
       </section>
 
-      <!-- ===== PANEL 2: MENUNGGU KONFIRMASI ===== -->
+      <!-- MENUNGGU KONFIRMASI -->
       <section class="panel">
         <div class="panel-head">
           <h2>Menunggu Konfirmasi</h2>
         </div>
-
         <div class="table-wrap clean-wrap">
           <table class="tbl tbl-clean" id="tblMenunggu">
             <thead>
@@ -325,51 +312,46 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
               </tr>
             </thead>
             <tbody>
-              <?php if (count($peminjaman_menunggu) > 0): ?>
-                <?php foreach ($peminjaman_menunggu as $row): ?>
-                  <?php
-                  $detail = [
-                    'nim'     => $row['no_identitas'],
-                    'nama'    => $row['nama'],
-                    'telp'    => $row['no_telp'] ?: '-',
-                    'jurusan' => $row['jurusan'] ?: '-',
-                    'unit'    => $row['kode_qr'],
-                    'shelter' => $row['nama_shelter'] ?: '-',
-                    'mulai'   => date('d/m/Y H.i', strtotime($row['waktu_mulai'])),
-                    'batas'   => date('d/m/Y H.i', strtotime($row['batas_kembali'])),
-                    'durasi'  => (int) $row['durasi_pinjam'] . ' jam',
-                    'status'  => 'Menunggu Pinjam',
-                  ];
-                  ?>
-                  <tr>
-                    <td><?= htmlspecialchars($row['nama']) ?></td>
-                    <td class="unit-bold"><?= htmlspecialchars($row['kode_qr']) ?></td>
-                    <td><?= date('H.i', strtotime($row['waktu_mulai'])) ?></td>
-                    <td><span class="status-pill menunggu">Menunggu Pinjam</span></td>
-                    <td>
-                      <?php if (!$is_admin): ?>
-                        <div class="actions">
-                          <button type="button" class="btn-action btn-ktm" onclick="terimaKTM(this)">KTM Diterima</button>
-                          <form method="POST" action="" onsubmit="return confirm('Serahkan sepeda?')">
-                            <input type="hidden" name="konfirmasi_pinjam" value="<?= (int) $row['id_peminjaman'] ?>">
-                            <button type="submit" class="btn-action btn-konfirmasi" disabled>Konfirmasi Pinjam</button>
-                          </form>
-                        </div>
-                      <?php else: ?>
-                        <div class="actions">
-                          <button type="button" class="btn-action btn-ktm" disabled>KTM Diterima</button>
-                          <button type="button" class="btn-action btn-konfirmasi" disabled>Konfirmasi Pinjam</button>
-                        </div>
-                      <?php endif; ?>
-                    </td>
-                    <td>
-                      <button type="button" class="btn-detail-soft"
-                        data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
-                        onclick="bukaDetail(this)">Detail</button>
-                    </td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php else: ?>
+              <?php foreach ($peminjaman_menunggu as $row): ?>
+                <?php
+                $mulai = strtotime($row['waktu_mulai']);
+                // batas_kembali masih kosong sebelum di-ACC, jadi dihitung sebagai perkiraan
+                $batas = !empty($row['batas_kembali'])
+                  ? strtotime($row['batas_kembali'])
+                  : hitungBatas($mulai, (int) $row['durasi_pinjam']);
+                $detail = [
+                  'Nim'     => $row['no_identitas'],
+                  'Nama'    => $row['nama'],
+                  'Telp'    => $row['no_telp'] ?: '-',
+                  'Jurusan' => $row['jurusan'] ?: '-',
+                  'Unit'    => $row['kode_qr'],
+                  'Shelter' => $row['nama_shelter'] ?: '-',
+                  'Mulai'   => date('d/m/Y H.i', $mulai),
+                  'Batas'   => date('d/m/Y H.i', $batas),
+                  'Durasi'  => (int) $row['durasi_pinjam'] . ' jam',
+                  'Status'  => 'Menunggu Pinjam',
+                ];
+                ?>
+                <tr>
+                  <td><?= htmlspecialchars($row['nama']) ?></td>
+                  <td class="unit-bold"><?= htmlspecialchars($row['kode_qr']) ?></td>
+                  <td><?= date('H.i', $mulai) ?></td>
+                  <td><span class="status-pill menunggu">Menunggu Pinjam</span></td>
+                  <td>
+                    <div class="actions">
+                      <button type="button" class="btn-action btn-ktm" onclick="terimaKTM(this)" <?= $is_admin ? 'disabled' : '' ?>>KTM Diterima</button>
+                      <form method="POST" action="" onsubmit="return confirm('Serahkan sepeda?')">
+                        <input type="hidden" name="konfirmasi_pinjam" value="<?= (int) $row['id_peminjaman'] ?>">
+                        <button type="submit" class="btn-action btn-konfirmasi" disabled>Konfirmasi Pinjam</button>
+                      </form>
+                    </div>
+                  </td>
+                  <td>
+                    <button type="button" class="btn-detail-soft" data-detail="<?= htmlspecialchars(json_encode($detail, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="bukaDetail(this)">Detail</button>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+              <?php if (!$peminjaman_menunggu): ?>
                 <tr>
                   <td colspan="6">Tidak ada peminjaman yang menunggu konfirmasi.</td>
                 </tr>
@@ -381,23 +363,16 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
     </main>
   </div>
 
-  <!-- MODAL DETAIL PEMINJAMAN -->
+  <!-- MODAL DETAIL -->
   <div class="dm-overlay" id="detailModal" aria-hidden="true">
     <div class="dm-card" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
       <div class="dm-head">
         <h3 id="dmTitle">Detail Peminjaman</h3>
       </div>
       <div class="dm-list">
-        <div class="dm-row"><span>No. Identitas</span><span id="dmNim"></span></div>
-        <div class="dm-row"><span>Nama</span><span id="dmNama"></span></div>
-        <div class="dm-row"><span>No. Telp</span><span id="dmTelp"></span></div>
-        <div class="dm-row"><span>Jurusan</span><span id="dmJurusan"></span></div>
-        <div class="dm-row"><span>Unit</span><span id="dmUnit"></span></div>
-        <div class="dm-row"><span>Shelter</span><span id="dmShelter"></span></div>
-        <div class="dm-row"><span>Waktu Pesan</span><span id="dmMulai"></span></div>
-        <div class="dm-row"><span>Batas Kembali</span><span id="dmBatas"></span></div>
-        <div class="dm-row"><span>Durasi</span><span id="dmDurasi"></span></div>
-        <div class="dm-row"><span>Status</span><span id="dmStatus"></span></div>
+        <?php foreach (['Nim' => 'No. Identitas', 'Nama' => 'Nama', 'Telp' => 'No. Telp', 'Jurusan' => 'Jurusan', 'Unit' => 'Unit', 'Shelter' => 'Shelter', 'Mulai' => 'Waktu Pesan', 'Batas' => 'Batas Kembali', 'Durasi' => 'Durasi', 'Status' => 'Status'] as $key => $label): ?>
+          <div class="dm-row"><span><?= $label ?></span><span id="dm<?= $key ?>"></span></div>
+        <?php endforeach; ?>
       </div>
       <div class="dm-foot">
         <button type="button" onclick="tutupDetail()">Keluar</button>
@@ -409,10 +384,8 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
   <div class="modal-overlay" id="logoutModal">
     <div class="modal-content">
       <div class="modal-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-          <polyline points="16 17 21 12 16 7"></polyline>
-          <line x1="21" y1="12" x2="9" y2="12"></line>
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
         </svg>
       </div>
       <h2>Konfirmasi Keluar</h2>
@@ -427,38 +400,20 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
   <script src="../assets/js/common.js"></script>
   <script src="../assets/js/logout-modal.js"></script>
   <script>
-    // ==========================================
-    // LOGIKA KTM DITERIMA
-    // ==========================================
+    // ---------- KTM diterima ----------
     function terimaKTM(btn) {
       btn.classList.add('success');
-      btn.innerHTML = 'KTM Diterima <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+      btn.innerHTML = 'KTM Diterima ✓';
       btn.disabled = true;
-
-      var container = btn.closest('div.actions');
-      if (container) {
-        var submitBtn = container.querySelector('.btn-konfirmasi');
-        if (submitBtn) submitBtn.disabled = false;
-      }
+      const submit = btn.closest('.actions').querySelector('.btn-konfirmasi');
+      if (submit) submit.disabled = false;
     }
-
-    const formFilter = document.getElementById('filterForm');
 
     // ---------- Modal detail ----------
     const detailModal = document.getElementById('detailModal');
     function bukaDetail(btn) {
       const d = JSON.parse(btn.dataset.detail);
-      document.getElementById('dmNim').textContent = d.nim;
-      document.getElementById('dmNama').textContent = d.nama;
-      document.getElementById('dmTelp').textContent = d.telp;
-      document.getElementById('dmJurusan').textContent = d.jurusan;
-      document.getElementById('dmUnit').textContent = d.unit;
-      document.getElementById('dmShelter').textContent = d.shelter;
-      document.getElementById('dmMulai').textContent = d.mulai;
-      document.getElementById('dmBatas').textContent = d.batas;
-      document.getElementById('dmDurasi').textContent = d.durasi;
-      document.getElementById('dmStatus').textContent = d.status;
-
+      Object.keys(d).forEach(k => document.getElementById('dm' + k).textContent = d[k]);
       detailModal.classList.add('show');
       detailModal.setAttribute('aria-hidden', 'false');
     }
@@ -466,233 +421,184 @@ $daftar_unit = $stmt_u->fetchAll(PDO::FETCH_COLUMN);
       detailModal.classList.remove('show');
       detailModal.setAttribute('aria-hidden', 'true');
     }
-    detailModal.addEventListener('click', function (e) {
-      if (e.target === detailModal) tutupDetail();
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') tutupDetail();
-    });
+    detailModal.addEventListener('click', e => { if (e.target === detailModal) tutupDetail(); });
 
-    // ---------- Filter panel peminjaman ----------
+    // ---------- Panel filter ----------
     (function () {
-      'use strict';
-      function $(id) { return document.getElementById(id); }
-      function on(el, ev, fn) { if (el) el.addEventListener(ev, fn); }
+      const $ = id => document.getElementById(id);
+      const wrap = $('fxWrap'), btn = $('fxBtn'), panel = $('fxPanel'), back = $('fxBackdrop');
+      const badge = $('fxBadge'), info = $('fxInfo'), boxAktif = $('fxAktif');
+      const inDari = $('fxDari'), inSampai = $('fxSampai');
+      const inJamDari = $('fxJamDari'), inJamSampai = $('fxJamSampai');
+      const selUnit = $('fxUnit'), boxPreset = $('fxPreset'), boxJam = $('fxJamPreset');
+      const H = { unit: $('unitInput'), dari: $('dariInput'), sampai: $('sampaiInput') };
+      const JAM_AWAL = '00:00', JAM_AKHIR = '23:59';
+      let draft = {};
 
-      function init() {
-        var wrap = $('fxWrap');
-        var btn = $('fxBtn');
-        var panel = $('fxPanel');
-        var back = $('fxBackdrop');
-        if (!wrap || !btn || !panel) return;
+      const pad = n => String(n).padStart(2, '0');
+      const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+      const tgl = v => v ? v.split('T')[0] : '';
+      const jam = (v, def) => v.split('T')[1] || def;
+      const titik = j => j.replace(':', '.');
 
-        var badge = $('fxBadge');
-        var inDari = $('fxDari'), inSampai = $('fxSampai');
-        var inJamDari = $('fxJamDari'), inJamSampai = $('fxJamSampai');
-        var selUnit = $('fxUnit');
-        var boxPreset = $('fxPreset'), boxJam = $('fxJamPreset'), boxAktif = $('fxAktif');
-        var info = $('fxInfo');
-
-        var H = {
-          unit: $('unitInput'),
-          dari: $('dariInput'),
-          sampai: $('sampaiInput')
-        };
-        function hv(k) { return H[k] ? H[k].value : ''; }
-        function hs(k, v) { if (H[k]) H[k].value = v; }
-
-        var JAM_AWAL = '00:00', JAM_AKHIR = '23:59';
-        var draft = {};
-
-        function pad(n) { return (n < 10 ? '0' : '') + n; }
-        function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-        function tgl(v) { return v ? v.split('T')[0] : ''; }
-        function jam(v, def) { return (v && v.indexOf('T') > -1 && v.split('T')[1]) || def; }
-        function rentang(p) {
-          var t = new Date(), a = new Date();
-          if (p === 'hari-ini') return { dari: iso(t), sampai: iso(t) };
-          if (p === 'kemarin') { a.setDate(t.getDate() - 1); return { dari: iso(a), sampai: iso(a) }; }
-          if (p === '7') { a.setDate(t.getDate() - 6); return { dari: iso(a), sampai: iso(t) }; }
-          if (p === '30') { a.setDate(t.getDate() - 29); return { dari: iso(a), sampai: iso(t) }; }
-          if (p === 'bulan-ini') return { dari: iso(new Date(t.getFullYear(), t.getMonth(), 1)), sampai: iso(t) };
-          return { dari: '', sampai: '' };
+      function rentang(p) {
+        const t = new Date(), a = new Date();
+        if (p === 'hari-ini') return { dari: iso(t), sampai: iso(t) };
+        if (p === 'kemarin') { a.setDate(t.getDate() - 1); return { dari: iso(a), sampai: iso(a) }; }
+        if (p === '7' || p === '30') { a.setDate(t.getDate() - (p - 1)); return { dari: iso(a), sampai: iso(t) }; }
+        if (p === 'bulan-ini') return { dari: iso(new Date(t.getFullYear(), t.getMonth(), 1)), sampai: iso(t) };
+        return { dari: '', sampai: '' };
+      }
+      function cantik(s) {
+        const [y, m, d] = s.split('-').map(Number);
+        return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+      }
+      function teksTanggal(n) {
+        const a = n.dari ? cantik(n.dari) + (n.dariJam !== JAM_AWAL ? ' ' + titik(n.dariJam) : '') : '';
+        const b = n.sampai ? cantik(n.sampai) + (n.sampaiJam !== JAM_AKHIR ? ' ' + titik(n.sampaiJam) : '') : '';
+        if (a && b) {
+          if (n.dari !== n.sampai) return a + ' – ' + b;
+          return (n.dariJam !== JAM_AWAL || n.sampaiJam !== JAM_AKHIR)
+            ? cantik(n.dari) + ', ' + titik(n.dariJam) + '–' + titik(n.sampaiJam)
+            : cantik(n.dari);
         }
-        function cantik(s) {
-          var p = s.split('-');
-          return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-        }
-        function titik(j) { return j.replace(':', '.'); }
-        function teksTanggal(n) {
-          var a = n.dari ? cantik(n.dari) + (n.dariJam !== JAM_AWAL ? ' ' + titik(n.dariJam) : '') : '';
-          var b = n.sampai ? cantik(n.sampai) + (n.sampaiJam !== JAM_AKHIR ? ' ' + titik(n.sampaiJam) : '') : '';
-          if (a && b) {
-            if (n.dari === n.sampai) {
-              return (n.dariJam !== JAM_AWAL || n.sampaiJam !== JAM_AKHIR)
-                ? cantik(n.dari) + ', ' + titik(n.dariJam) + '–' + titik(n.sampaiJam)
-                : cantik(n.dari);
-            }
-            return a + ' – ' + b;
-          }
-          if (a) return 'Mulai ' + a;
-          if (b) return 'Sampai ' + b;
-          return '';
-        }
-
-        function terapan() {
-          return {
-            unit: hv('unit'),
-            dari: tgl(hv('dari')), sampai: tgl(hv('sampai')),
-            dariJam: jam(hv('dari'), JAM_AWAL), sampaiJam: jam(hv('sampai'), JAM_AKHIR)
-          };
-        }
-        function salin() { draft = terapan(); }
-        function jumlah(d) {
-          return (d.unit ? 1 : 0) + ((d.dari || d.sampai) ? 1 : 0);
-        }
-        function pesan(teks, err) {
-          if (!info) return;
-          info.textContent = teks;
-          info.classList.toggle('err', !!err);
-        }
-
-        function gambar() {
-          if (boxPreset) boxPreset.querySelectorAll('.fx-chip').forEach(function (c) {
-            var p = c.dataset.preset, r = rentang(p), aktif;
-            if (p === '') aktif = !draft.dari && !draft.sampai;
-            else aktif = r.dari === draft.dari && r.sampai === draft.sampai;
-            c.classList.toggle('on', aktif);
-          });
-
-          if (inDari) { inDari.value = draft.dari; inDari.max = draft.sampai || ''; }
-          if (inSampai) { inSampai.value = draft.sampai; inSampai.min = draft.dari || ''; }
-
-          if (inJamDari) { inJamDari.disabled = !draft.dari; inJamDari.value = draft.dariJam; }
-          if (inJamSampai) { inJamSampai.disabled = !draft.sampai; inJamSampai.value = draft.sampaiJam; }
-          if (boxJam) boxJam.querySelectorAll('.fx-chip').forEach(function (c) {
-            var p = c.dataset.jam.split('-');
-            c.classList.toggle('on', p[0] === draft.dariJam && p[1] === draft.sampaiJam);
-          });
-
-          if (selUnit) selUnit.value = draft.unit;
-
-          var n = jumlah(draft);
-          pesan(n ? n + ' filter dipilih' : 'Belum ada filter', false);
-        }
-
-        function buka(b) {
-          panel.hidden = !b;
-          if (back) back.hidden = !b;
-          btn.setAttribute('aria-expanded', b ? 'true' : 'false');
-          if (b) { salin(); gambar(); }
-        }
-
-        function kirim(n) {
-          n = n || {};
-          var dJam = n.dariJam || JAM_AWAL, sJam = n.sampaiJam || JAM_AKHIR;
-          if (n.dari && n.sampai && n.dari === n.sampai && dJam > sJam) {
-            pesan('Jam awal harus lebih kecil dari jam akhir', true);
-            return;
-          }
-          hs('unit', n.unit || '');
-          hs('dari', n.dari ? n.dari + 'T' + dJam : '');
-          hs('sampai', n.sampai ? n.sampai + 'T' + sJam : '');
-          if (formFilter) formFilter.submit();
-        }
-
-        function renderAktif() {
-          var now = terapan(), n = jumlah(now);
-          btn.classList.toggle('active', n > 0);
-          if (badge) { badge.textContent = n; badge.hidden = n === 0; }
-          if (!boxAktif) return;
-
-          var items = [];
-          if (now.dari || now.sampai) items.push({ t: 'Tanggal: ' + teksTanggal(now), hapus: ['dari', 'sampai', 'dariJam', 'sampaiJam'] });
-          if (now.unit) items.push({ t: 'Unit: ' + now.unit, hapus: ['unit'] });
-
-          boxAktif.innerHTML = '';
-          boxAktif.hidden = items.length === 0;
-          items.forEach(function (it) {
-            var el = document.createElement('span');
-            el.className = 'fx-tag';
-            el.appendChild(document.createTextNode(it.t));
-            var x = document.createElement('button');
-            x.type = 'button';
-            x.setAttribute('aria-label', 'Hapus filter ' + it.t);
-            x.innerHTML = '&times;';
-            x.addEventListener('click', function () {
-              var d = terapan();
-              it.hapus.forEach(function (k) { d[k] = ''; });
-              kirim(d);
-            });
-            el.appendChild(x);
-            boxAktif.appendChild(el);
-          });
-          if (items.length > 1) {
-            var all = document.createElement('button');
-            all.type = 'button';
-            all.className = 'fx-clear';
-            all.textContent = 'Hapus semua';
-            all.addEventListener('click', function () { kirim({}); });
-            boxAktif.appendChild(all);
-          }
-        }
-
-        document.addEventListener('click', function (e) {
-          var t = e.target;
-          if (!t || !t.closest) return;
-          if (t.closest('#fxBtn')) { e.preventDefault(); buka(panel.hidden); return; }
-          if (t.closest('#fxClose') || t.closest('#fxBackdrop')) { buka(false); return; }
-          if (!panel.hidden && !wrap.contains(t)) buka(false);
-        }, true);
-        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') buka(false); });
-
-        on(boxPreset, 'click', function (e) {
-          var c = e.target.closest('.fx-chip'); if (!c) return;
-          var r = rentang(c.dataset.preset);
-          draft.dari = r.dari; draft.sampai = r.sampai;
-          if (!r.dari) { draft.dariJam = JAM_AWAL; draft.sampaiJam = JAM_AKHIR; }
-          gambar();
-        });
-        on(boxJam, 'click', function (e) {
-          var c = e.target.closest('.fx-chip'); if (!c) return;
-          if (!draft.dari && !draft.sampai) {
-            var t = rentang('hari-ini');
-            draft.dari = t.dari; draft.sampai = t.sampai;
-          }
-          var p = c.dataset.jam.split('-');
-          draft.dariJam = p[0]; draft.sampaiJam = p[1];
-          gambar();
-        });
-        on(inDari, 'change', function () {
-          draft.dari = inDari.value;
-          if (draft.dari && draft.sampai && draft.dari > draft.sampai) draft.sampai = draft.dari;
-          gambar();
-        });
-        on(inSampai, 'change', function () {
-          draft.sampai = inSampai.value;
-          if (draft.dari && draft.sampai && draft.sampai < draft.dari) draft.dari = draft.sampai;
-          gambar();
-        });
-        on(inJamDari, 'change', function () { draft.dariJam = inJamDari.value || JAM_AWAL; gambar(); });
-        on(inJamSampai, 'change', function () { draft.sampaiJam = inJamSampai.value || JAM_AKHIR; gambar(); });
-        on(selUnit, 'change', function () { draft.unit = selUnit.value; gambar(); });
-
-        on($('fxApply'), 'click', function () { kirim(draft); });
-        on($('fxReset'), 'click', function () { kirim({}); });
-
-        salin();
-        gambar();
-        renderAktif();
+        if (a) return 'Mulai ' + a;
+        return b ? 'Sampai ' + b : '';
+      }
+      const terapan = () => ({
+        unit: H.unit.value,
+        dari: tgl(H.dari.value), sampai: tgl(H.sampai.value),
+        dariJam: jam(H.dari.value, JAM_AWAL), sampaiJam: jam(H.sampai.value, JAM_AKHIR)
+      });
+      const jumlah = d => (d.unit ? 1 : 0) + ((d.dari || d.sampai) ? 1 : 0);
+      function pesan(teks, err) {
+        info.textContent = teks;
+        info.classList.toggle('err', !!err);
       }
 
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-      else init();
+      function gambar() {
+        boxPreset.querySelectorAll('.fx-chip').forEach(c => {
+          const r = rentang(c.dataset.preset);
+          c.classList.toggle('on', r.dari === draft.dari && r.sampai === draft.sampai);
+        });
+        inDari.value = draft.dari; inDari.max = draft.sampai || '';
+        inSampai.value = draft.sampai; inSampai.min = draft.dari || '';
+        inJamDari.disabled = !draft.dari; inJamDari.value = draft.dariJam;
+        inJamSampai.disabled = !draft.sampai; inJamSampai.value = draft.sampaiJam;
+        boxJam.querySelectorAll('.fx-chip').forEach(c => {
+          c.classList.toggle('on', c.dataset.jam === draft.dariJam + '-' + draft.sampaiJam);
+        });
+        selUnit.value = draft.unit;
+        const n = jumlah(draft);
+        pesan(n ? n + ' filter dipilih' : 'Belum ada filter');
+      }
+
+      function buka(b) {
+        panel.hidden = !b;
+        back.hidden = !b;
+        btn.setAttribute('aria-expanded', String(b));
+        if (b) { draft = terapan(); gambar(); }
+      }
+
+      function kirim(n) {
+        const dJam = n.dariJam || JAM_AWAL, sJam = n.sampaiJam || JAM_AKHIR;
+        if (n.dari && n.dari === n.sampai && dJam > sJam) {
+          pesan('Jam awal harus lebih kecil dari jam akhir', true);
+          return;
+        }
+        H.unit.value = n.unit || '';
+        H.dari.value = n.dari ? n.dari + 'T' + dJam : '';
+        H.sampai.value = n.sampai ? n.sampai + 'T' + sJam : '';
+        $('filterForm').submit();
+      }
+
+      function renderAktif() {
+        const now = terapan(), n = jumlah(now);
+        btn.classList.toggle('active', n > 0);
+        badge.textContent = n;
+        badge.hidden = n === 0;
+
+        const items = [];
+        if (now.dari || now.sampai) items.push({ t: 'Tanggal: ' + teksTanggal(now), hapus: ['dari', 'sampai', 'dariJam', 'sampaiJam'] });
+        if (now.unit) items.push({ t: 'Unit: ' + now.unit, hapus: ['unit'] });
+
+        boxAktif.innerHTML = '';
+        boxAktif.hidden = items.length === 0;
+        items.forEach(it => {
+          const el = document.createElement('span');
+          el.className = 'fx-tag';
+          el.textContent = it.t;
+          const x = document.createElement('button');
+          x.type = 'button';
+          x.setAttribute('aria-label', 'Hapus filter ' + it.t);
+          x.textContent = '×';
+          x.onclick = () => {
+            const d = terapan();
+            it.hapus.forEach(k => d[k] = '');
+            kirim(d);
+          };
+          el.appendChild(x);
+          boxAktif.appendChild(el);
+        });
+        if (items.length > 1) {
+          const all = document.createElement('button');
+          all.type = 'button';
+          all.className = 'fx-clear';
+          all.textContent = 'Hapus semua';
+          all.onclick = () => kirim({});
+          boxAktif.appendChild(all);
+        }
+      }
+
+      document.addEventListener('click', e => {
+        const t = e.target;
+        if (t.closest('#fxBtn')) { e.preventDefault(); buka(panel.hidden); return; }
+        if (t.closest('#fxClose, #fxBackdrop')) { buka(false); return; }
+        if (!panel.hidden && !wrap.contains(t)) buka(false);
+      }, true);
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { buka(false); tutupDetail(); }
+      });
+
+      boxPreset.addEventListener('click', e => {
+        const c = e.target.closest('.fx-chip');
+        if (!c) return;
+        const r = rentang(c.dataset.preset);
+        draft.dari = r.dari; draft.sampai = r.sampai;
+        if (!r.dari) { draft.dariJam = JAM_AWAL; draft.sampaiJam = JAM_AKHIR; }
+        gambar();
+      });
+      boxJam.addEventListener('click', e => {
+        const c = e.target.closest('.fx-chip');
+        if (!c) return;
+        if (!draft.dari && !draft.sampai) Object.assign(draft, rentang('hari-ini'));
+        [draft.dariJam, draft.sampaiJam] = c.dataset.jam.split('-');
+        gambar();
+      });
+      inDari.onchange = () => {
+        draft.dari = inDari.value;
+        if (draft.dari && draft.sampai && draft.dari > draft.sampai) draft.sampai = draft.dari;
+        gambar();
+      };
+      inSampai.onchange = () => {
+        draft.sampai = inSampai.value;
+        if (draft.dari && draft.sampai && draft.sampai < draft.dari) draft.dari = draft.sampai;
+        gambar();
+      };
+      inJamDari.onchange = () => { draft.dariJam = inJamDari.value || JAM_AWAL; gambar(); };
+      inJamSampai.onchange = () => { draft.sampaiJam = inJamSampai.value || JAM_AKHIR; gambar(); };
+      selUnit.onchange = () => { draft.unit = selUnit.value; gambar(); };
+      $('fxApply').onclick = () => kirim(draft);
+      $('fxReset').onclick = () => kirim({});
+
+      draft = terapan();
+      gambar();
+      renderAktif();
     })();
 
     // ---------- Auto-refresh tiap 15 detik ----------
-    // Ditahan kalau modal/filter terbuka, ada input yang difokus,
-    // atau petugas sudah menekan "KTM Diterima" (supaya tombolnya tidak ter-reset)
-    setInterval(function () {
+    // Ditahan kalau modal/filter terbuka, input difokus, atau KTM sudah ditandai
+    setInterval(() => {
       const sibuk = document.querySelector('.dm-overlay.show, .modal-overlay.active, .fx-panel:not([hidden]), .btn-ktm.success')
         || (document.activeElement && document.activeElement.tagName === 'INPUT');
       if (!sibuk) location.reload();
