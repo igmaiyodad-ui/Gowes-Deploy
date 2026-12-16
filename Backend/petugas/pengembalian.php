@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
                      VALUES (:p, :j, :m, :s)")
         ->execute([
           'p' => $data['id_peminjam'],
-          'j' => 'Keterlambatan',
+          'j' => 'Suspen 3 Hari',
           'm' => date('Y-m-d', $now),
           's' => date('Y-m-d', strtotime("+$hari_suspen days", $now)),
         ]);
