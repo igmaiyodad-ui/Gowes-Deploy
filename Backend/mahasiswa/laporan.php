@@ -19,17 +19,20 @@ $id_peminjaman = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 
 try {
   if ($id_peminjaman === 0) {
-    $stmt_cari = $pdo->prepare("
-            SELECT p.id_peminjaman 
-            FROM peminjaman p
-            LEFT JOIN laporan_kondisi lk ON p.id_peminjaman = lk.id_peminjaman
-            WHERE p.id_peminjam = :id 
-              AND p.status_peminjaman = 'Selesai' 
-              AND lk.id_laporankondisi IS NULL
-            ORDER BY p.waktu_kembali DESC LIMIT 1
-        ");
-    $stmt_cari->execute([':id' => $id_peminjam]);
-    $id_peminjaman = $stmt_cari->fetchColumn();
+    $stmt = $pdo->prepare("
+    SELECT p.id_peminjaman
+    FROM peminjaman p
+    WHERE p.id_peminjam = :id
+      AND p.status_peminjaman = 'Selesai'
+      AND NOT EXISTS (
+          SELECT 1 FROM laporan_kondisi lk
+          WHERE lk.id_peminjaman = p.id_peminjaman
+      )
+    ORDER BY p.waktu_kembali DESC
+    LIMIT 1
+");
+    $stmt->execute([':id' => $id_peminjam]);
+    $belum_lapor = $stmt->fetchColumn(); // false = tidak ada tanggungan
   }
 
   if (!$id_peminjaman) {
