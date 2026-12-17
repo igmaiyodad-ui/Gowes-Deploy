@@ -132,19 +132,28 @@ $st->execute([$sid]);
 $aktif = $st->fetchAll();
 
 // ---------- Ringkasan semua shelter (milik sendiri tampil pertama) ----------
-$st = $pdo->prepare("SELECT sh.id_shelter, sh.nama_shelter, sh.lokasi,
-        COUNT(u.id_shelter) AS total,
-        COUNT(*) FILTER (WHERE u.status = 'Tersedia') AS tersedia
+// Unit Perawatan tidak dihitung, sama seperti admin & superadmin
+$st = $pdo->prepare("SELECT
+        sh.id_shelter,
+        sh.nama_shelter,
+        sh.lokasi,
+        COUNT(x.id_sepeda) AS total,
+        COUNT(x.id_sepeda) FILTER (WHERE x.ok) AS tersedia
     FROM shelter sh
     LEFT JOIN (
-        SELECT s.id_shelter,
-               CASE
-                   WHEN EXISTS (SELECT 1 FROM peminjaman p WHERE p.id_sepeda = s.id_sepeda AND p.waktu_kembali IS NULL) THEN 'Dipinjam'
-                   WHEN s.status_ketersediaan::text = 'Dipinjam' THEN 'Tersedia'
-                   ELSE s.status_ketersediaan::text
-               END AS status
+        SELECT
+            s.id_sepeda,
+            s.id_shelter,
+            (
+                s.status_ketersediaan = 'Tersedia'
+                AND NOT EXISTS (
+                    SELECT 1 FROM peminjaman p
+                    WHERE p.id_sepeda = s.id_sepeda AND p.waktu_kembali IS NULL
+                )
+            ) AS ok
         FROM sepeda s
-    ) u ON u.id_shelter = sh.id_shelter
+        WHERE s.status_ketersediaan IN ('Tersedia', 'Dipinjam')
+    ) x ON x.id_shelter = sh.id_shelter
     GROUP BY sh.id_shelter, sh.nama_shelter, sh.lokasi
     ORDER BY (sh.id_shelter = :sid) DESC, sh.id_shelter");
 $st->execute(['sid' => $sid]);
@@ -173,19 +182,6 @@ foreach (['minggu', 'bulan', 'tahun'] as $m) {
   <link rel="stylesheet" href="../assets/css/base.css"><link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/panel.css"><link rel="stylesheet" href="../assets/css/loader.css">
   <link rel="stylesheet" href="../assets/css/grafik.css?v=<?= @filemtime(__DIR__ . '/../assets/css/grafik.css') ?: time() ?>">
-  <style>
-    a.stat-link, a.shelter-link { display: block; color: inherit; text-decoration: none !important; transition: transform .15s; }
-    a.stat-link:hover, a.shelter-link:hover { transform: translateY(-3px); }
-    a.stat-link:focus-visible, a.shelter-link:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
-    .go-hint { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
-    .panel-head .link { text-decoration: none; }
-    #tblDash th, #tblDash td { text-align: left; }
-    @media (min-width: 1100px) { .stats { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; } }
-    @media (max-width: 768px) {
-      .main { padding: 16px !important; }
-      .stats { grid-template-columns: repeat(2, 1fr); gap: 12px; }
-    }
-  </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body class="admin" data-peran="petugas">
