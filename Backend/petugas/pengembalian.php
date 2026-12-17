@@ -89,18 +89,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kembali'])
       $h->execute(['p' => $data['id_peminjam']]);
       $total_terlambat = (int) $h->fetchColumn();
 
-      $hari_suspen = 3;
+     $hari_suspen = 3;
+      $jenis = 'Suspen 3 Hari';
       if ($total_terlambat === 2) {
         $hari_suspen = 7;
+        $jenis = 'Suspen 7 Hari';
       } elseif ($total_terlambat >= 3) {
         $hari_suspen = 36500;
+        $jenis = 'Suspen Permanen';
       }
 
       $pdo->prepare("INSERT INTO sanksi (id_peminjam, jenis_tanggungan, tgl_mulai, tgl_selesai)
                      VALUES (:p, :j, :m, :s)")
         ->execute([
           'p' => $data['id_peminjam'],
-          'j' => 'Suspen 3 Hari',
+          'j' => $jenis,
           'm' => date('Y-m-d', $now),
           's' => date('Y-m-d', strtotime("+$hari_suspen days", $now)),
         ]);
