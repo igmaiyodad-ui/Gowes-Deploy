@@ -20,14 +20,37 @@ if ($is_logged_in) {
 }
 
 try {
-    // MENAMBAHKAN 'HAVING' UNTUK MENYARING HANYA SHELTER YANG PUNYA UNIT TERSEDIA
-    $sql = "SELECT s.nama_shelter, s.lokasi, COUNT(sp.id_sepeda) AS total_unit,
-                SUM(CASE WHEN sp.status_ketersediaan = 'Tersedia' THEN 1 ELSE 0 END) AS unit_tersedia
-            FROM shelter s LEFT JOIN sepeda sp ON s.id_shelter = sp.id_shelter
-            GROUP BY s.id_shelter, s.nama_shelter, s.lokasi
-            HAVING SUM(CASE WHEN sp.status_ketersediaan = 'Tersedia' THEN 1 ELSE 0 END) > 0";
+    // Unit perawatan tidak dihitung; unit yang masih dipinjam tidak dianggap tersedia.
+    // HAVING: hanya tampilkan shelter yang punya unit tersedia.
+    $sql = "SELECT
+                sh.id_shelter,
+                sh.nama_shelter,
+                sh.lokasi,
+                COUNT(x.id_sepeda) AS total_unit,
+                COUNT(x.id_sepeda) FILTER (WHERE x.ok) AS unit_tersedia
+            FROM shelter sh
+            LEFT JOIN (
+                SELECT
+                    s.id_sepeda,
+                    s.id_shelter,
+                    (
+                        s.status_ketersediaan = 'Tersedia'
+                        AND NOT EXISTS (
+                            SELECT 1 FROM peminjaman p
+                            WHERE p.id_sepeda = s.id_sepeda AND p.waktu_kembali IS NULL
+                        )
+                    ) AS ok
+                FROM sepeda s
+                WHERE s.status_ketersediaan IN ('Tersedia', 'Dipinjam')
+            ) x ON x.id_shelter = sh.id_shelter
+            GROUP BY sh.id_shelter, sh.nama_shelter, sh.lokasi
+            HAVING COUNT(x.id_sepeda) FILTER (WHERE x.ok) > 0
+            ORDER BY sh.nama_shelter";
     $shelters = $pdo->query($sql)->fetchAll();
-} catch (PDOException $e) { die("Error: " . $e->getMessage()); }
+} catch (PDOException $e) {
+    error_log($e->getMessage());
+    die("Terjadi kesalahan pada database.");
+}
 ?>
 <!doctype html>
 <html lang="id">
@@ -92,7 +115,7 @@ try {
                         <span class="chip chip-ok">Tersedia</span>
                       </div>
                       <p class="card-note"><?= htmlspecialchars($shelter['lokasi']) ?></p>
-                      <span class="card-link"><?= $shelter['unit_tersedia'] ?> dari <?= $shelter['total_unit'] ?> unit tersedia</span>
+                      <span class="card-link"><?= (int) $shelter['unit_tersedia'] ?> dari <?= (int) $shelter['total_unit'] ?> unit tersedia</span>
                     </div>
                 <?php endforeach; ?>
             <?php else: ?>
