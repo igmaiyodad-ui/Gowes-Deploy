@@ -133,8 +133,15 @@ try {
     // 2. LOGIKA PENGAMBILAN DATA STATISTIK
     // ==========================================
 
-    // Unit tersedia
-    $stmt = $pdo->query("SELECT COUNT(*) FROM sepeda WHERE status_ketersediaan = 'Tersedia'");
+    // Unit tersedia (sama seperti admin: tidak termasuk perawatan & yang masih dipinjam)
+    $stmt = $pdo->query("
+        SELECT COUNT(*) FROM sepeda s
+        WHERE s.status_ketersediaan IN ('Tersedia', 'Dipinjam')
+          AND NOT EXISTS (
+              SELECT 1 FROM peminjaman p
+              WHERE p.id_sepeda = s.id_sepeda AND p.waktu_kembali IS NULL
+          )
+    ");
     $unit_tersedia = $stmt->fetchColumn();
 
     // Unit tidak tersedia (Dipinjam / Perawatan)
@@ -169,36 +176,52 @@ try {
 
     // ==========================================
     // 4. LOGIKA PENGAMBILAN DATA SHELTER
+    //    (unit Perawatan tidak dihitung, sama seperti admin)
     // ==========================================
     $sql_shelter = "SELECT
-                        s.id_shelter,
-                        s.nama_shelter,
-                        s.lokasi,
-                        COUNT(sp.id_sepeda) AS total_unit,
-                        SUM(CASE WHEN sp.status_ketersediaan = 'Tersedia' THEN 1 ELSE 0 END) AS unit_tersedia
-                    FROM shelter s
-                    LEFT JOIN sepeda sp ON s.id_shelter = sp.id_shelter
-                    GROUP BY s.id_shelter, s.nama_shelter, s.lokasi";
+                        sh.id_shelter,
+                        sh.nama_shelter,
+                        sh.lokasi,
+                        COUNT(x.id_sepeda) AS total_unit,
+                        COUNT(x.id_sepeda) FILTER (WHERE x.ok) AS unit_tersedia
+                    FROM shelter sh
+                    LEFT JOIN (
+                        SELECT
+                            s.id_sepeda,
+                            s.id_shelter,
+                            (
+                                s.status_ketersediaan = 'Tersedia'
+                                AND NOT EXISTS (
+                                    SELECT 1 FROM peminjaman p
+                                    WHERE p.id_sepeda = s.id_sepeda AND p.waktu_kembali IS NULL
+                                )
+                            ) AS ok
+                        FROM sepeda s
+                        WHERE s.status_ketersediaan IN ('Tersedia', 'Dipinjam')
+                    ) x ON x.id_shelter = sh.id_shelter
+                    GROUP BY sh.id_shelter, sh.nama_shelter, sh.lokasi
+                    ORDER BY sh.nama_shelter";
     $stmt = $pdo->query($sql_shelter);
     $shelters = $stmt->fetchAll();
 
     // ==========================================
-    // 5. LOGIKA PENGAMBILAN DATA PEMINJAMAN AKTIF
+    // 5. LOGIKA PENGAMBILAN DATA PEMINJAMAN AKTIF (sama dengan admin)
     // ==========================================
-    $sql_peminjaman = "SELECT
-                            p.no_identitas,
-                            sp.kode_qr,
-                            s.nama_shelter,
-                            pm.batas_kembali
-                       FROM peminjaman pm
-                       JOIN peminjam p ON pm.id_peminjam = p.id_peminjam
-                       JOIN sepeda sp ON pm.id_sepeda = sp.id_sepeda
-                       JOIN shelter s ON sp.id_shelter = s.id_shelter
-                       WHERE pm.waktu_kembali IS NULL
-                       ORDER BY pm.batas_kembali ASC
-                       LIMIT 5";
-    $stmt = $pdo->query($sql_peminjaman);
-    $peminjaman_aktif = $stmt->fetchAll();
+    $aktif = $pdo->query("
+        SELECT
+            p.batas_kembali,
+            p.status_peminjaman,
+            pm.nama,
+            s.kode_qr,
+            sh.nama_shelter
+        FROM peminjaman p
+        JOIN peminjam pm ON p.id_peminjam = pm.id_peminjam
+        JOIN sepeda s ON p.id_sepeda = s.id_sepeda
+        JOIN shelter sh ON p.id_shelter = sh.id_shelter
+        WHERE p.waktu_kembali IS NULL
+        ORDER BY p.waktu_mulai DESC
+        LIMIT 5
+    ")->fetchAll();
 
 } catch (PDOException $e) {
     error_log($e->getMessage());
@@ -332,14 +355,14 @@ try {
       <!-- TABEL PEMINJAMAN AKTIF -->
       <section class="panel">
         <div class="panel-head">
-          <h2>Peminjaman Aktif Terbaru</h2>
+          <h2>Peminjaman Aktif</h2>
           <a class="link" href="peminjaman.php">Lihat semua</a>
         </div>
         <div class="table-wrap">
           <table class="tbl">
             <thead>
               <tr>
-                <th>Nomor Identitas</th>
+                <th>Nama</th>
                 <th>Unit</th>
                 <th>Shelter</th>
                 <th>Batas Kembali</th>
@@ -347,33 +370,43 @@ try {
               </tr>
             </thead>
             <tbody>
-              <?php if (count($peminjaman_aktif) > 0): ?>
-                  <?php foreach ($peminjaman_aktif as $row): ?>
-                      <tr>
-                        <td><strong><?= htmlspecialchars($row['no_identitas']) ?></strong></td>
-                        <td><?= htmlspecialchars($row['kode_qr']) ?></td>
-                        <td><?= htmlspecialchars($row['nama_shelter']) ?></td>
-                        <td><?= date('H:i', strtotime($row['batas_kembali'])) ?> WIB</td>
+              <?php if (count($aktif) > 0): ?>
+                <?php foreach ($aktif as $row): ?>
+                  <?php
+                  $status_db = $row['status_peminjaman'] ?? 'Menunggu';
+                  $selisih   = strtotime($row['batas_kembali']) - time();
 
-                        <?php
-                            $sekarang = new DateTime();
-                            $batas    = new DateTime($row['batas_kembali']);
-                            $selisih  = $sekarang->diff($batas);
-
-                            if ($sekarang > $batas) {
-                                echo '<td><span class="chip chip-bad">Terlambat</span></td>';
-                            } elseif ($selisih->h == 0 && $selisih->i <= 30 && $sekarang < $batas) {
-                                echo '<td><span class="chip chip-warn">Mendekati batas</span></td>';
-                            } else {
-                                echo '<td><span class="chip chip-ok">Aktif</span></td>';
-                            }
-                        ?>
-                      </tr>
-                  <?php endforeach; ?>
-              <?php else: ?>
+                  if ($status_db === 'Menunggu') {
+                      $chip_class = 'chip-info';
+                      $chip_text  = 'Menunggu Pinjam';
+                  } elseif ($status_db === 'Menunggu Kembali') {
+                      $chip_class = 'chip-info';
+                      $chip_text  = 'Menunggu Kembali';
+                  } elseif ($selisih < 0) {
+                      $chip_class = 'chip-bad';
+                      $chip_text  = 'Terlambat';
+                  } elseif ($selisih < 1800) {
+                      $chip_class = 'chip-warn';
+                      $chip_text  = 'Mendekati batas';
+                  } else {
+                      $chip_class = 'chip-ok';
+                      $chip_text  = 'Aktif';
+                  }
+                  ?>
                   <tr>
-                      <td colspan="5" class="empty-state">Tidak ada peminjaman aktif saat ini.</td>
+                    <td><?= htmlspecialchars($row['nama']) ?></td>
+                    <td><strong><?= htmlspecialchars($row['kode_qr']) ?></strong></td>
+                    <td><?= htmlspecialchars($row['nama_shelter']) ?></td>
+                    <td><?= date('H.i', strtotime($row['batas_kembali'])) ?> WIB</td>
+                    <td><span class="chip <?= $chip_class ?>"><?= $chip_text ?></span></td>
                   </tr>
+                <?php endforeach; ?>
+              <?php else: ?>
+                <tr>
+                  <td colspan="5" style="text-align: center; color: var(--muted); padding: 32px;">
+                    Tidak ada peminjaman aktif saat ini.
+                  </td>
+                </tr>
               <?php endif; ?>
             </tbody>
           </table>
